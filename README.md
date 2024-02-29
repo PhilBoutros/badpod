@@ -1,2 +1,2 @@
 # badpod
-A Kubernetes that behaves badly on purpose
+A Kubernetes Pod that behaves badly on purpose
