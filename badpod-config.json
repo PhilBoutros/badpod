@@ -1,0 +1,31 @@
+{
+    "general": {
+        "httpText": "Hello from BadPod! I rock your cluster!"
+    },
+    "startupCrash": {
+        "chance": 50,
+        "duration": "5s"
+    },
+    "runtimeCrash": {
+        "interval": "300ms",
+        "chance": 0,
+        "duration": "5s"
+    },
+    "highMemory": {
+        "interval": "120s",
+        "chance": 50,
+        "duration": "30s",
+        "percentOfTotal": 90
+    },
+    "highCPU": {
+        "interval": "120s",
+        "chance": 50,
+        "duration": "30s",
+        "percentOfTotal": 90
+    },
+    "notReady": {
+        "interval": "200ms",
+        "chance": 0,
+        "duration": "300ms"
+    }
+}

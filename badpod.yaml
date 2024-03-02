@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: badpod-deployment
+  namespace: kap
+  labels:
+    app: badpod
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: badpod
+  template:
+    metadata:
+      labels:
+        app: badpod
+    spec:
+      containers:
+      - image: badpod:v1
+        imagePullPolicy: IfNotPresent
+        name: badpod
+        ports:
+        - containerPort: 8082
+        volumeMounts:
+        - name: badpod-config-volume
+          mountPath: /etc/config
+      volumes:
+        - name: badpod-config-volume
+          configMap:
+            name: badpod-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: badpod-service
+  namespace: kap
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 8082
+    targetPort: 8082
+  selector:
+    app: badpod

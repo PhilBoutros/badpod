@@ -1,0 +1,21 @@
+FROM golang:1.21 as go-build
+
+WORKDIR /app
+
+# Copy backend code
+COPY . ./
+
+# Download Go modules
+RUN go mod download
+
+# Build
+RUN CGO_ENABLED=0 GOOS=linux go build -o badpod
+
+FROM busybox
+
+COPY --from=go-build /app/badpod ./badpod
+
+EXPOSE 8082
+
+# Run
+CMD ["/badpod"]
