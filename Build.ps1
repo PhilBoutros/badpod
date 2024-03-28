@@ -1,3 +1,4 @@
+& minikube -p minikube docker-env --shell powershell | Invoke-Expression
 kubectl delete -f .\badpod.yaml
 kubectl delete configmap badpod-config -n kap
 docker image prune -f

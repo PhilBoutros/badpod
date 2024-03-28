@@ -1,30 +1,31 @@
-package __
+package bads
 
 import (
-	"fmt"
+	base "main/bads/base"
 	"os"
-	"time"
 )
 
 type runtimeCrash struct {
-	bad
+	base.NormalBad
 }
-
-var RuntimeCrashBad runtimeCrash
 
 func init() {
-	RuntimeCrashBad.name = "runtimeCrash"
-	RuntimeCrashBad.displayName = "Runtime Crash"
-	RuntimeCrashBad.badActor = RuntimeCrashBad
-	initBad(&RuntimeCrashBad.bad)
+	rc := runtimeCrash{
+		NormalBad: base.NewNormalBad("runtimeCrash", "Runtime Crash"),
+	}
+	AddBad(&rc)
 }
 
-func (rc runtimeCrash) beBad() {
-	fmt.Printf("%s waiting %s then calling os.Exit\n", rc.displayName, rc.Duration)
-	time.Sleep(rc.Duration)
-	os.Exit(1)
+func (rc *runtimeCrash) Go() {
+	rc.NormalBad.Go(rc)
 }
 
-func (rc runtimeCrash) beGood() {
-	panic("Should never be called")
+func (rc *runtimeCrash) Verify() {
+}
+
+func (rc *runtimeCrash) BeBad() {
+	os.Exit(getConfigInt(rc.Config, "exitCode", 1))
+}
+
+func (rc *runtimeCrash) BeGood() {
 }

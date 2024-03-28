@@ -20,10 +20,19 @@ spec:
         imagePullPolicy: IfNotPresent
         name: badpod
         ports:
-        - containerPort: 8082
+        - name: badpod-port
+          containerPort: 8088
         volumeMounts:
         - name: badpod-config-volume
           mountPath: /etc/config
+        readinessProbe:
+          httpGet:
+            path: /probe/ready
+            port: badpod-port
+        livenessProbe:
+          httpGet:
+            path: /probe/live
+            port: badpod-port
       volumes:
         - name: badpod-config-volume
           configMap:
@@ -37,7 +46,7 @@ metadata:
 spec:
   type: LoadBalancer
   ports:
-  - port: 8082
-    targetPort: 8082
+  - port: 8088
+    targetPort: 8088
   selector:
     app: badpod

@@ -1,0 +1,55 @@
+package __
+
+import (
+	"time"
+
+	"github.com/rs/zerolog"
+)
+
+const maxDuration time.Duration = 1<<63 - 1
+
+func init() {
+	zerolog.SetGlobalLevel(zerolog.InfoLevel)
+}
+
+type BadActor interface {
+	Name() string
+	DisplayName() string
+	SetBadBehavior(BadBehavior)
+	Go()
+	Verify()
+	BeBad()
+	BeGood()
+}
+
+type BadBehavior struct {
+	Chance      int
+	Interval    time.Duration
+	Duration    time.Duration
+	BadLimit    int
+	ChanceLimit int
+	Config      map[string]interface{}
+}
+
+type BaseBad struct {
+	name        string
+	displayName string
+	ch          chan BadBehavior
+	BadBehavior
+}
+
+func newBaseBad(name string, displayName string) BaseBad {
+	return BaseBad{name: name, displayName: displayName, ch: make(chan BadBehavior, 1)}
+}
+
+func (base *BaseBad) SetBadBehavior(bb BadBehavior) {
+	base.ch <- bb
+}
+
+func (base *BaseBad) Name() string {
+	return base.name
+}
+
+func (base *BaseBad) DisplayName() string {
+	return base.displayName
+}

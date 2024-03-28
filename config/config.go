@@ -1,24 +1,26 @@
 package __
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 
 	bads "main/bads"
+	base "main/bads/base"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	viper "github.com/spf13/viper"
 )
 
-var startupCrash bads.BadBehavior
-var runtimeCrash bads.BadBehavior
-var highMemory bads.BadBehavior
-var highCPU bads.BadBehavior
-var notReady bads.BadBehavior
-
 func init() {
+
+	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 
 	viper.SetConfigName("badpod-config")
 	viper.SetConfigType("json")
+	viper.AddConfigPath("./")
 	viper.AddConfigPath("/etc/config/")
 	err := viper.ReadInConfig()
 	if err != nil {
@@ -28,44 +30,51 @@ func init() {
 	unmarshal()
 
 	viper.OnConfigChange(func(e fsnotify.Event) {
-		fmt.Println("Config file changed:", e.Name)
+		log.Info().Msgf("Config file %s changed", e.Name)
 		unmarshal()
 	})
 	viper.WatchConfig()
+
 }
 
 func unmarshal() {
-	viper.UnmarshalKey("startupCrash", &startupCrash)
-	startupCrash.Interval = 1 // force immedate check
-	bads.StartupCrashBad.Ch <- startupCrash
-	viper.UnmarshalKey("runtimeCrash", &runtimeCrash)
-	bads.RuntimeCrashBad.Ch <- runtimeCrash
-	viper.UnmarshalKey("highMemory", &highMemory)
-	viper.UnmarshalKey("highCPU", &highCPU)
-	viper.UnmarshalKey("notReady", &notReady)
-	bads.NotReadyBad.Ch <- notReady
+	for key, bad := range bads.Bads {
+		if viper.IsSet(key) {
+			var bb base.BadBehavior
+			viper.UnmarshalKey(key, &bb)
+			bad.SetBadBehavior(bb)
+		}
+	}
 }
 
-func GetHttpText() string {
-	return viper.GetString("general.httptext")
+func getStringOrJson(key string) (string, bool) {
+
+	s := viper.GetString(key)
+
+	if len(s) != 0 {
+		return s, false
+	} else {
+		m := viper.GetStringMap(key)
+		if m != nil {
+			jsonString, err := json.Marshal(m)
+
+			if err != nil {
+				return "Error marshalling JSON", false
+			} else {
+				return string(jsonString), true
+			}
+		} else {
+			return "Error reading key", false
+		}
+	}
 }
 
-func GetStartupCrash() bads.BadBehavior {
-	return startupCrash
-}
-
-func GetRuntimeCrash() bads.BadBehavior {
-	return runtimeCrash
-}
-
-func GetHighMemory() bads.BadBehavior {
-	return highMemory
-}
-
-func GetHighCPU() bads.BadBehavior {
-	return highCPU
-}
-
-func GetNotReady() bads.BadBehavior {
-	return notReady
+func GenerateHttpResponse(w http.ResponseWriter) {
+	s, isJson := getStringOrJson("general.httpResponse")
+	if isJson {
+		w.Header().Add("Content-Type", "application/json")
+	} else {
+		w.Header().Add("Content-Type", "text/plain")
+	}
+	fmt.Fprint(w, s)
 }

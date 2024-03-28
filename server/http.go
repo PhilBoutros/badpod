@@ -5,28 +5,33 @@ import (
 	"net/http"
 	"time"
 
+	bads "main/bads"
 	config "main/config"
 
 	mux "github.com/gorilla/mux"
+
+	"github.com/rs/zerolog/log"
 )
 
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Println(r.RequestURI)
+		log.Debug().Msgf("Processing a %s request to %s", r.Method, r.RequestURI)
 		next.ServeHTTP(w, r)
 	})
 }
 
 func ServerHttp() {
 
-	port := "8082"
+	port := "8088"
 
 	r := mux.NewRouter()
 	r.Use(loggingMiddleware)
 
-	fmt.Printf("BadPod listening on port %s\n", port)
+	log.Info().Msgf("BadPod listening for HTTP on port %s", port)
 
 	r.HandleFunc("/", handleGet).Methods("GET")
+	r.HandleFunc("/probe/ready", handleReady).Methods("GET")
+	r.HandleFunc("/probe/live", handleLive).Methods("GET")
 	r.NotFoundHandler = http.HandlerFunc(handleNotFound)
 
 	srv := &http.Server{
@@ -43,7 +48,24 @@ func ServerHttp() {
 }
 
 func handleGet(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "%s %d", config.GetHttpText(), config.GetStartupCrash().Chance)
+	config.GenerateHttpResponse(w)
+}
+
+func handleReady(w http.ResponseWriter, r *http.Request) {
+
+	if bads.IsContainerReady() {
+		fmt.Fprintf(w, "Ready")
+	} else {
+		w.WriteHeader(404)
+	}
+}
+
+func handleLive(w http.ResponseWriter, r *http.Request) {
+	if bads.IsContainerLive() {
+		fmt.Fprintf(w, "Live")
+	} else {
+		w.WriteHeader(404)
+	}
 }
 
 func handleNotFound(w http.ResponseWriter, r *http.Request) {

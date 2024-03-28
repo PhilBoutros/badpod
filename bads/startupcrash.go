@@ -1,31 +1,31 @@
-package __
+package bads
 
 import (
-	"fmt"
+	base "main/bads/base"
 	"os"
-	"time"
 )
 
 type startupCrash struct {
-	bad
+	base.StartupBad
 }
-
-var StartupCrashBad startupCrash
 
 func init() {
-	StartupCrashBad.name = "startupCrash"
-	StartupCrashBad.displayName = "Startup Crash"
-	StartupCrashBad.badActor = StartupCrashBad
-	initBad(&StartupCrashBad.bad)
-	StartupCrashBad.oneShot = true
+	sc := startupCrash{
+		StartupBad: base.NewStartupBad("startupCrash", "Startup Crash"),
+	}
+	AddBad(&sc)
 }
 
-func (sc startupCrash) beBad() {
-	fmt.Printf("%s waiting %s then calling os.Exit\n", sc.displayName, sc.Duration)
-	time.Sleep(sc.Duration)
-	os.Exit(1)
+func (sc *startupCrash) Go() {
+	sc.StartupBad.Go(sc)
 }
 
-func (sc startupCrash) beGood() {
-	panic("Should never be called")
+func (sc *startupCrash) Verify() {
+}
+
+func (sc *startupCrash) BeBad() {
+	os.Exit(getConfigInt(sc.Config, "exitCode", 1))
+}
+
+func (sc *startupCrash) BeGood() {
 }

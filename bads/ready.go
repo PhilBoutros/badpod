@@ -1,0 +1,71 @@
+package bads
+
+import (
+	base "main/bads/base"
+	"sync/atomic"
+
+	"github.com/rs/zerolog/log"
+)
+
+type notReady struct {
+	base.NormalBad
+}
+
+type delayReady struct {
+	base.StartupBad
+}
+
+var isContainerReady atomic.Bool
+
+func IsContainerReady() bool {
+	return isContainerReady.Load()
+}
+
+func init() {
+
+	log.Info().Msg("Init ready")
+
+	nr := notReady{
+		NormalBad: base.NewNormalBad("notReady", "Not Ready"),
+	}
+	AddBad(&nr)
+
+	dr := delayReady{
+		StartupBad: base.NewStartupBad("delayReady", "Delay Ready"),
+	}
+
+	AddBad(&dr)
+
+	isContainerReady.Store(false)
+
+}
+
+func (nr *notReady) BeBad() {
+	isContainerReady.Store(false)
+}
+
+func (nr *notReady) BeGood() {
+	isContainerReady.Store(true)
+}
+
+func (nr *notReady) Go() {
+	nr.NormalBad.Go(nr)
+}
+
+func (nr *notReady) Verify() {
+}
+
+func (d *delayReady) BeBad() {
+	isContainerReady.Store(false)
+}
+
+func (d *delayReady) BeGood() {
+	isContainerReady.Store(true)
+}
+
+func (dr *delayReady) Go() {
+	dr.StartupBad.Go(dr)
+}
+
+func (d *delayReady) Verify() {
+}
