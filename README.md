@@ -26,7 +26,10 @@ All these behaviors have multiple parameters allowing close control over when, i
 
 # Using BadPod
 
-## Configuration
+_BadPod_ is available on Docker Hub and can be used in K8s yaml files (and Helm charts, ect.) using the image name `pboutros/badpod`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for versioning. 
+
+## 
+
 
 ## Parameters
 
