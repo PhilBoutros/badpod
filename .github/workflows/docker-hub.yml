@@ -13,16 +13,8 @@ env:
   IMAGE_NAME: pboutros/badpod
 
 jobs:
-
-  #build:
-  #  name: Build Docker image (hence compiling the Go)
-  #  runs-on: ubuntu-latest
-  #  steps:
-  #  - uses: actions/checkout@v3
-  #  - name: Build the Docker image
-  #    run: docker build -t badpod:v1 .
   push_to_registry:
-    name: Push Docker image to Docker Hub
+    name: Build and Push BadPod to Docker Hub
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repo
