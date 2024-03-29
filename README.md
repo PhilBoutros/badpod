@@ -3,15 +3,15 @@
 <img src="resources/badpod.svg" alt="BadPod logo" width="500"/>
 
 
-_BadPod_ is a container image that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. with multiple purposes, including:
+_BadPod_ is a container image that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. and has multiple purposes, including:
 
 * Research into how your K8s cluster behaves under various error conditions
+* Research into how your cluster visualization tools display and report those conditions
 * Research into how your autoscale settings behave under various compute and memory conditions
 * Testing and validation of your K8s cluster's observiability and alerting
 * Testing and validation your K8s cluster's security and altering (asperational)
 
-# Bads
-_BadPod_ can generate the following bad behaviors (called Bads form here on):
+_BadPod_ can generate the following bad behaviors (called Bads from here on):
 * Crash at startup
 * Crash at a later time
 * Consume memory
@@ -24,8 +24,9 @@ _BadPod_ can generate the following bad behaviors (called Bads form here on):
 
 All these behaviors have multiple parameters allowing close control over when, if, and for how long any of these behaviors occur.
 
-## Types
-There are two types of Bads, a startup bad and a normal bad. Startup bads are tested only once at startup. Normal bads are tested on a specific interval and may occur multiple times.
+# Using BadPod
+
+## Configuration
 
 ## Parameters
 
