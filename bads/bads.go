@@ -9,7 +9,7 @@ import (
 
 var Bads map[string]base.BadActor = make(map[string]base.BadActor)
 
-func AddBad(ba base.BadActor) {
+func addBad(ba base.BadActor) {
 	Bads[ba.Name()] = ba
 }
 

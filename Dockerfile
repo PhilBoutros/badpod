@@ -15,7 +15,7 @@ FROM busybox
 
 COPY --from=go-build /app/badpod ./badpod
 
-EXPOSE 8082
+EXPOSE 8088
 
 # Run
 CMD ["/badpod"]

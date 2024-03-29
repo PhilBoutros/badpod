@@ -17,7 +17,7 @@ func init() {
 	le := logError{
 		NormalBad: base.NewNormalBad("logError", "Log Error"),
 	}
-	AddBad(&le)
+	addBad(&le)
 }
 
 func (le *logError) Go() {

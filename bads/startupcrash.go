@@ -13,7 +13,7 @@ func init() {
 	sc := startupCrash{
 		StartupBad: base.NewStartupBad("startupCrash", "Startup Crash"),
 	}
-	AddBad(&sc)
+	addBad(&sc)
 }
 
 func (sc *startupCrash) Go() {

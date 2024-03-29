@@ -13,7 +13,7 @@ func init() {
 	rc := runtimeCrash{
 		NormalBad: base.NewNormalBad("runtimeCrash", "Runtime Crash"),
 	}
-	AddBad(&rc)
+	addBad(&rc)
 }
 
 func (rc *runtimeCrash) Go() {

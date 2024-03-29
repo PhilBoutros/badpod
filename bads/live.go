@@ -24,12 +24,12 @@ func init() {
 	nl := notLive{
 		NormalBad: base.NewNormalBad("notLive", "Not Live"),
 	}
-	AddBad(&nl)
+	addBad(&nl)
 
 	dl := delayLive{
 		StartupBad: base.NewStartupBad("delayLive", "Delay Live"),
 	}
-	AddBad(&dl)
+	addBad(&dl)
 
 	isContainerLive.Store(false)
 }

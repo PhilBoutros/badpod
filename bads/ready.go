@@ -28,13 +28,13 @@ func init() {
 	nr := notReady{
 		NormalBad: base.NewNormalBad("notReady", "Not Ready"),
 	}
-	AddBad(&nr)
+	addBad(&nr)
 
 	dr := delayReady{
 		StartupBad: base.NewStartupBad("delayReady", "Delay Ready"),
 	}
 
-	AddBad(&dr)
+	addBad(&dr)
 
 	isContainerReady.Store(false)
 
