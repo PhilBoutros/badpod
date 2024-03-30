@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: badpod-deployment
-  namespace: kap
+  namespace: badpod-ns
   labels:
     app: badpod
 spec:
@@ -42,7 +42,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: badpod-service
-  namespace: kap
+  namespace: badpod-ns
 spec:
   type: LoadBalancer
   ports:
