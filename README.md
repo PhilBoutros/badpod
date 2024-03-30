@@ -26,40 +26,46 @@ All these behaviors have multiple parameters allowing close control over when, i
 
 # Using BadPod
 
-_BadPod_ is available on Docker Hub and can be used in K8s yaml files (and Helm charts, ect.) using the image name `pboutros/badpod`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for versioning. 
+_BadPod_ is available on Docker Hub and can be used in K8s yaml files, Helm charts, etc. using the image name/version `pboutros/badpod:1`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for additonal versioning information.  
 
-## 
+A very common scenario would be to deply BadPod as a service as in [badpod.yaml](badpod.yaml). This yaml assumes that a namespace called `badpod-ns` has already been created and a configmap named `badpod-config` exists. 
+
+
+
+## Configuration
+
+
 
 
 ## Parameters
 
 ### Chance
-**JSON key:** chance  
+**JSON key:** `chance`  
 **Type:** int from 0 to 100  
 **Description:** The chance (in %) of this bad occuring either at startup for the startup type or on the interval for the normal type. Setting this value to 0 disables the bad. 
 
 ### Interval
-**JSON key:** interval  
+**JSON key:** `interval`  
 **Type:** string in Go's Duration [syntax](https://pkg.go.dev/maze.io/x/duration#ParseDuration).   
 **Description:** The amount of time the bad will wait between tests of the chance. That is if the _interval_ were **10s** and _chance_ were **30** then every 10 seconds the Pod has a 30% chance of executing the bad behavior.  
 
 ### Duration
-**JSON key:** duration  
+**JSON key:** `duration`  
 **Type:** string in Go's Duration [syntax](https://pkg.go.dev/maze.io/x/duration#ParseDuration).   
 **Description:** The amount of time the bad will continue it's bad behavior once started. Duration is not applicable to all bads.
 
 ### Chance Limit
-**JSON key:** chanceLimit  
+**JSON key:** `chanceLimit`  
 **Type:** int  
 **Description:** The number of intervals (reguardless of the outcome of the chance test) that can occur before the bad is disabled.
 
 ### Bad Limit
-**JSON key:** badLimit  
+**JSON key:** `badLimit`  
 **Type:** int  
 **Description:** The number of bad behaviors that can occur before the bad is disabled.
 
 ### Config 
-**JSON key:** config  
+**JSON key:** `config`  
 **Type:** JSON, see specific bad's description
 Additional configuration specific to the bad.
 
@@ -102,5 +108,29 @@ There's a 10% chance that the Pod will crash at startup, exiting with a error co
     }
 
 There is a 50% chance that 5 minutes after startup the liveness endpoint will return a 404 response code for 1 minute.
+
+## Bad Behaviors
+
+## Crash on startup
+**JSON key:** `startupCrash`  
+**Type:** Startup  
+**Parameters:** chance, config  
+**Extra Config:**  
+`exitCode` an integer exit code used when calling `os.Exit()`
+
+## Crash at runtime
+**JSON key:** `runtimeCrash`  
+**Type:** Normal  
+**Parameters:** chance, interval, chanceLimit, config  
+**Extra Config:**  
+`exitCode` an integer exit code used when calling `os.Exit()`
+
+## Delay readiness 
+**JSON key:** `delayReady`  
+**Type:** Startup  
+**Parameters:** chance, duration
+**Notes:** `duration` indicates the amount of time before readiness endpoint begins to return 200.
+
+
 
 
