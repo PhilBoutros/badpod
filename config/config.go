@@ -39,6 +39,7 @@ func init() {
 
 func unmarshal() {
 	for key, bad := range bads.Bads {
+		key = "bads." + key
 		if viper.IsSet(key) {
 			var bb base.BadBehavior
 			viper.UnmarshalKey(key, &bb)
@@ -70,7 +71,7 @@ func getStringOrJson(key string) (string, bool) {
 }
 
 func GenerateHttpResponse(w http.ResponseWriter) {
-	s, isJson := getStringOrJson("general.httpResponse")
+	s, isJson := getStringOrJson("general.rootResponse")
 	if isJson {
 		w.Header().Add("Content-Type", "application/json")
 	} else {
