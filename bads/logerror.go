@@ -12,8 +12,6 @@ type logError struct {
 
 func init() {
 
-	log.Info().Msg("Init error")
-
 	le := logError{
 		NormalBad: base.NewNormalBad("logError", "Log Error"),
 	}

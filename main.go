@@ -12,7 +12,6 @@ var quit = make(chan struct{})
 
 func init() {
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
-	log.Info().Msg("BadPod init")
 }
 
 func main() {

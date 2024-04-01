@@ -3,8 +3,6 @@ package bads
 import (
 	base "main/bads/base"
 	"sync/atomic"
-
-	"github.com/rs/zerolog/log"
 )
 
 type notReady struct {
@@ -22,8 +20,6 @@ func IsContainerReady() bool {
 }
 
 func init() {
-
-	log.Info().Msg("Init ready")
 
 	nr := notReady{
 		NormalBad: base.NewNormalBad("notReady", "Not Ready"),
