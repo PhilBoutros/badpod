@@ -11,7 +11,7 @@ _BadPod_ is a container image that behaves badly on purpose when used in a Kuber
 * Testing and validation of your K8s cluster's observiability and alerting
 * Testing and validation your K8s cluster's security and altering (asperational)
 
-_BadPod_ can generate the following bad behaviors (called Bads from here on):
+_BadPod_ can generate the following bad behaviors:
 * Crash at startup
 * Crash at a later time
 * Consume memory
@@ -28,17 +28,53 @@ All these behaviors have multiple parameters allowing close control over when, i
 
 _BadPod_ is available on Docker Hub and can be used in K8s yaml files, Helm charts, etc. using the image name/version `pboutros/badpod:1`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for additonal versioning information.  
 
-A very common scenario would be to deply BadPod as a service as in [badpod.yaml](badpod.yaml). This yaml assumes that a namespace called `badpod-ns` has already been created and a configmap named `badpod-config` exists. 
-
-
+A very common scenario would be to deploy BadPod as a service in a private Namespace as in [badpod.yaml](badpod.yaml). This yaml creates a Namespace called `badpod-ns`, a Configmap called `badpod-config`, and a Service with three Pods containing _BadPod_. 
 
 ## Configuration
 
+At startup BadPod looks for a file called `/etc/config/badpod-config.json`. No default file exists and hence no default bad behavior (a feature not a bug). The `badpod-config.json` file can either be mapped into the container using a configmap as in [badpod.yaml](badpod.yaml) above (the recommended way) or added in a new layer to create a new image with "hard coded" configuration. 
 
+Here's an example of a valid `badpod-config.json` file.
 
+    {
+        "general": {
+            "rootResponse": "Hello World"
+        },
+        "bads": {
+            "startupCrash": {
+                "chance": 10,
+                "config": {
+                    "exitCode": 22
+                }
+            },
+            "logError": {
+                "chance": 10,
+                "interval": "3s",
+                "badLimit": 2,
+                "config": {
+                    "message": "My bad message!"
+                }
+            }
+        }
+    }
+    
+When using the Configmap method, updating the Configmap will update all the normal bad behaviors (not the startup ones). Such an update may take a while (sometimes a minute or more) depending on various K8s settings. 
 
-## Parameters
+## General Settings
+### Root HTTP Response
+**JSON key:** `rootResponse`  
+**Type:** String or JSON  
+**Description:** An HTTP GET requests against the URL path "/" will return this value. This can be used to verify the Pod, Service, etc. are running correctly.   
+**Example:** 
 
+    "general": {
+        "rootResponse": {
+            "badpod-is-running": true,
+            "error": false
+        }
+    }
+
+## Bad Behavior Settings
 ### Chance
 **JSON key:** `chance`  
 **Type:** int from 0 to 100  
@@ -66,8 +102,8 @@ A very common scenario would be to deply BadPod as a service as in [badpod.yaml]
 
 ### Config 
 **JSON key:** `config`  
-**Type:** JSON, see specific bad's description
-Additional configuration specific to the bad.
+**Type:** JSON, see specific bad  
+**Description:** Additional configuration specific to the bad.
 
 ### Examples
 
