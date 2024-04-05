@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 const maxDuration time.Duration = 1<<63 - 1
@@ -52,4 +53,20 @@ func (base *BaseBad) Name() string {
 
 func (base *BaseBad) DisplayName() string {
 	return base.displayName
+}
+
+func (base *BaseBad) LogDebug(format string, v ...interface{}) {
+	log.Debug().Msgf(base.displayName+" - "+format, v...)
+}
+
+func (base *BaseBad) LogInfo(format string, v ...interface{}) {
+	log.Info().Msgf(base.displayName+" - "+format, v...)
+}
+
+func (base *BaseBad) LogWarn(format string, v ...interface{}) {
+	log.Warn().Msgf(base.displayName+" - "+format, v...)
+}
+
+func (base *BaseBad) LogError(format string, v ...interface{}) {
+	log.Error().Msgf(base.displayName+" - "+format, v...)
 }

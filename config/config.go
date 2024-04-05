@@ -48,7 +48,11 @@ func unmarshal() {
 	}
 }
 
-func getStringOrJson(key string) (string, bool) {
+func getStringOrJson(key string, def string) (string, bool) {
+
+	if !viper.IsSet(key) {
+		return def, false
+	}
 
 	s := viper.GetString(key)
 
@@ -71,7 +75,7 @@ func getStringOrJson(key string) (string, bool) {
 }
 
 func GenerateHttpResponse(w http.ResponseWriter) {
-	s, isJson := getStringOrJson("general.rootResponse")
+	s, isJson := getStringOrJson("general.rootResponse", "BadPod is running!")
 	if isJson {
 		w.Header().Add("Content-Type", "application/json")
 	} else {

@@ -31,7 +31,7 @@ func (b *StartupBad) Go(ba BadActor) {
 	for {
 		select {
 		case b.BadBehavior = <-b.ch:
-			log.Info().Msgf("Got new %s config from channel: %+v", b.displayName, b.BadBehavior)
+			b.LogInfo("got new config from channel: %+v", b.BadBehavior)
 			b.verify()
 			ba.Verify()
 			if !b.done {
@@ -48,7 +48,7 @@ func (b *StartupBad) Go(ba BadActor) {
 				b.done = true
 			}
 		case <-durationTimer.C:
-			log.Info().Msgf("%s duration reached, will start being good", b.displayName)
+			b.LogInfo("duration reached, will start being good")
 			durationTimer.Reset(maxDuration)
 			ba.BeGood()
 		}

@@ -15,7 +15,7 @@ func addBad(ba base.BadActor) {
 
 func StartAll() {
 	for _, bad := range Bads {
-		log.Info().Msgf("Starting bad actor %s", bad.DisplayName())
+		log.Info().Msgf("Starting bad behavior %s", bad.DisplayName())
 		go bad.Go()
 	}
 }

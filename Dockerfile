@@ -9,7 +9,7 @@ COPY . ./
 RUN go mod download
 
 # Build
-RUN CGO_ENABLED=0 GOOS=linux go build -o badpod
+RUN CGO_ENABLED=1 GOOS=linux go build -o badpod
 
 FROM busybox
 

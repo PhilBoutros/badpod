@@ -22,7 +22,8 @@ _BadPod_ can generate the following bad behaviors:
 * Become "unlive" at a later time
 * Log an error 
 
-All these behaviors have multiple parameters allowing close control over when, if, and for how long any of these behaviors occur.
+All these behaviors have multiple parameters allowing close control over when, if, and for how long any of these behaviors occur.  
+Note: _BadPod_ is not a replacement for more comprenhsive chaos tools like [Chaos Mesh](https://chaos-mesh.org/) and [Litmus ChaosHub](https://hub.litmuschaos.io/) but is significantly more straighforward to use and is less invasive than those tools.
 
 # Using BadPod
 
@@ -32,7 +33,7 @@ A very common scenario would be to deploy BadPod as a service in a private Names
 
 ## Configuration
 
-At startup BadPod looks for a file called `/etc/config/badpod-config.json`. No default file exists and hence no default bad behavior (a feature not a bug). The `badpod-config.json` file can either be mapped into the container using a configmap as in [badpod.yaml](badpod.yaml) above (the recommended way) or added in a new layer to create a new image with "hard coded" configuration. 
+At startup BadPod looks for a file called `/etc/config/badpod-config.json`. No default file exists and hence no default bad behavior (a feature not a bug). The `badpod-config.json` file can either be mapped into the container using a configmap as [badpod.yaml](badpod.yaml) does (the recommended way) or added in a new layer to create a new image with "hard coded" configuration. 
 
 Here's an example of a valid `badpod-config.json` file.
 
@@ -58,7 +59,7 @@ Here's an example of a valid `badpod-config.json` file.
         }
     }
     
-When using the Configmap method, updating the Configmap will update all the normal bad behaviors (not the startup ones). Such an update may take a while (sometimes a minute or more) depending on various K8s settings. 
+When using the Configmap method, updating the Configmap will update all the normal bad behaviors (but not the startup ones). Such an update may take a while (sometimes a minute or more) depending on various K8s settings. 
 
 ## General Settings
 ### Root HTTP Response
@@ -148,6 +149,7 @@ There is a 50% chance that 5 minutes after startup the liveness endpoint will re
 ## Bad Behaviors
 
 ## Crash on startup
+This Bad causes an ungraceful crash at container startup
 **JSON key:** `startupCrash`  
 **Type:** Startup  
 **Parameters:** chance, config  
@@ -155,6 +157,7 @@ There is a 50% chance that 5 minutes after startup the liveness endpoint will re
 `exitCode` an integer exit code used when calling `os.Exit()`
 
 ## Crash at runtime
+This Bad causes an ungraceful crash during normal container operation 
 **JSON key:** `runtimeCrash`  
 **Type:** Normal  
 **Parameters:** chance, interval, chanceLimit, config  
@@ -162,11 +165,46 @@ There is a 50% chance that 5 minutes after startup the liveness endpoint will re
 `exitCode` an integer exit code used when calling `os.Exit()`
 
 ## Delay readiness 
+This Bad causes the readiness endpoint to return 404 for a period after container startup  
 **JSON key:** `delayReady`  
 **Type:** Startup  
-**Parameters:** chance, duration
-**Notes:** `duration` indicates the amount of time before readiness endpoint begins to return 200.
+**Parameters:** chance, duration  
+**Notes:**  
+`duration` indicates the amount of time before readiness endpoint begins to return 200.  
+The readiness endpoint is `/probe/ready`
 
+## Become not ready
+This Bad causes the readiness endpoint to return 404  
+**JSON key:** `notReady`  
+**Type:** Normal 
+**Parameters:** chance, interval, duration, chanceLimit, badLimit
+**Notes:**  
+The readiness endpoint is `/probe/ready`
+
+## Delay liveness 
+This Bad causes the liveness endpoint to return 404 for a period after container startup  
+**JSON key:** `delayLive`  
+**Type:** Startup  
+**Parameters:** chance, duration  
+**Notes:**  
+`duration` indicates the amount of time before liveness endpoint begins to return 200.  
+The liveness endpoint is `/probe/live`
+
+## Become not live
+This Bad causes the liveness endpoint to return 404  
+**JSON key:** `notLive`  
+**Type:** Normal  
+**Parameters:** chance, interval, duration, chanceLimit, badLimit  
+**Notes:**  
+The liveness endpoint is `/probe/live`
+
+## Log error
+This Bad causes an JSON formatted error to be logged to the console  
+**JSON key:** `logError`  
+**Type:** Normal  
+**Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
+**Extra Config:**  
+`message` a string to return as the message value of the JSON log 
 
 
 

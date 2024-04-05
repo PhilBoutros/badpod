@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"math/rand"
 	"time"
-
-	"github.com/rs/zerolog/log"
 )
 
 type NormalBad struct {
@@ -30,9 +28,9 @@ func (b *NormalBad) disabled() bool {
 
 func (b *NormalBad) logInterval() {
 	if b.ChanceLimit > 0 {
-		log.Info().Msgf("%s interval reached, chance %d of %d", b.displayName, b.ChanceCount, b.ChanceLimit)
+		b.LogInfo("interval reached, chance %d of %d", b.ChanceCount, b.ChanceLimit)
 	} else {
-		log.Info().Msgf("%s interval reached", b.displayName)
+		b.LogInfo("interval reached")
 	}
 }
 
@@ -45,9 +43,9 @@ func (b *NormalBad) logBad() {
 	}
 
 	if b.currentlyBad {
-		log.Info().Msgf("%s triggered, bad duration extended%s", b.displayName, limitString)
+		b.LogInfo("triggered, bad duration extended%s", limitString)
 	} else {
-		log.Info().Msgf("%s triggered, will start being bad%s", b.displayName, limitString)
+		b.LogInfo("triggered, will start being bad%s", limitString)
 	}
 }
 
@@ -59,13 +57,13 @@ func (b *NormalBad) verify() {
 
 func (b *NormalBad) Go(ba BadActor) {
 
-	log.Debug().Msgf("Go called")
+	b.LogDebug("Go called")
 	intervalTicker := time.NewTicker(maxDuration)
 	durationTimer := time.NewTimer(maxDuration)
 	for {
 		select {
 		case b.BadBehavior = <-b.ch:
-			log.Info().Msgf("Got new %s config from channel: %+v", b.displayName, b.BadBehavior)
+			b.LogInfo("got new config from channel: %+v", b.BadBehavior)
 			b.verify()
 			ba.Verify()
 			if b.Chance > 0 && !b.disabled() {
@@ -107,12 +105,12 @@ func (b *NormalBad) Go(ba BadActor) {
 
 		case <-durationTimer.C:
 			if b.currentlyBad {
-				log.Info().Msgf("%s duration reached, will start being good\n", b.displayName)
+				b.LogInfo("duration reached, will start being good")
 				b.currentlyBad = false
 				durationTimer.Reset(maxDuration)
 				ba.BeGood()
 			} else {
-				panic("Should never happen")
+				panic("Must never happen")
 			}
 		}
 	}
