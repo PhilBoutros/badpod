@@ -16,6 +16,7 @@ func init() {
 	addBad(&rc)
 }
 
+
 func (rc *runtimeCrash) Go() {
 	rc.NormalBad.Go(rc)
 }

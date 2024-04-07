@@ -36,7 +36,7 @@ data:
           "interval": "10s",
           "duration": "5s",
           "config": {
-            "memory": 40,
+            "value": 40,
             "units": ""
           }
       },

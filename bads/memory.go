@@ -7,9 +7,6 @@ import "C"
 
 import (
 	base "main/bads/base"
-	"os"
-	"strconv"
-	"strings"
 
 	"github.com/inhies/go-bytesize"
 	"golang.org/x/sys/unix"
@@ -17,10 +14,8 @@ import (
 
 type highMemory struct {
 	base.NormalBad
-	request int
-	limit   int
-	//mem     [][]byte
-	//prt  unsafe.Pointer
+	request       int
+	limit         int
 	data          []byte
 	dataAllocated bool
 }
@@ -68,6 +63,28 @@ func (hm *highMemory) BeBad() {
 
 	hm.dataAllocated = false
 
+	units := getConfigString(hm.Config, "units", "%R")
+	value := getConfigInt(hm.Config, "value", 0)
+
+	if value <= 0 {
+		hm.LogWarn("config.value must be greater than 0")
+		return
+	}
+
+	var target int
+
+	switch units {
+	case "MB":
+		target = value * 1000 * 1024
+	case "%R":
+		target = hm.request * 100 / value
+	case "%L":
+		target = hm.limit * 100 / value
+	default:
+		hm.LogWarn("config.units must one of 'MB', '%R', '%L'")
+		return
+	}
+
 	current, err := getCurrentMemory()
 
 	if err != nil {
@@ -75,7 +92,6 @@ func (hm *highMemory) BeBad() {
 		return
 	}
 
-	target := hm.limit / 2
 	delta := target - current
 
 	if delta <= 0 {
@@ -112,14 +128,9 @@ func (hm *highMemory) BeGood() {
 }
 
 func getCurrentMemory() (int, error) {
-	data, err := os.ReadFile("/sys/fs/cgroup/memory/memory.usage_in_bytes")
-	if err != nil {
-		return 0, err
-	}
-	str := strings.TrimSpace(string(data))
-	num, err := strconv.Atoi(str)
-	if err != nil {
-		return 0, err
-	}
-	return num, nil
+	return getFileInt(`/sys/fs/cgroup/memory/memory.usage_in_bytes`)
+}
+
+func getCurrentCpu() (int, error) {
+	return getFileInt(`/sys/fs/cgroup/cpu/cpuacct.usage`)
 }

@@ -2,7 +2,6 @@ package bads
 
 import (
 	base "main/bads/base"
-	"strings"
 
 	"github.com/rs/zerolog/log"
 )
@@ -18,22 +17,4 @@ func StartAll() {
 		log.Info().Msgf("Starting bad behavior %s", bad.DisplayName())
 		go bad.Go()
 	}
-}
-
-func getConfigString(config map[string]interface{}, key string, def string) string {
-	key = strings.ToLower(key)
-	val, ok := config[key].(string)
-	if ok {
-		return val
-	}
-	return def
-}
-
-func getConfigInt(config map[string]interface{}, key string, def int) int {
-	key = strings.ToLower(key)
-	val, ok := config[key].(float64)
-	if ok {
-		return int(val)
-	}
-	return def
 }

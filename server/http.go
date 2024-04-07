@@ -15,7 +15,7 @@ import (
 
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Debug().Msgf("Processing a %s request to %s", r.Method, r.RequestURI)
+		log.Debug().Msgf("Processing a %s request for %s", r.Method, r.RequestURI)
 		next.ServeHTTP(w, r)
 	})
 }
