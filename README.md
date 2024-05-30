@@ -78,7 +78,7 @@ When using the Configmap method, updating the Configmap will update all the norm
         }
     }
 
-## Bad Behavior Settings
+## Generic Bad Behavior Settings
 ### Chance
 **JSON key:** `chance`  
 **Type:** int from 0 to 100  
@@ -215,10 +215,24 @@ This Bad consumes a fixed amount of memory
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`memory` a memory size that depends on memoryUnits  
+`memory` an integer memory size that depends on memoryUnits  
 `memoryUnits` one of, "MB" meaning `memory` * 1000<sup>2</sup> bytes, "%R" meaning a percent of the Pod's memory request, or "%L" meaning a percent of the Pod's memory limit  
 **Notes:**   
-Using a `memoryUnits` value of "%L" or "%R" requires the Pod's memory request and limit values be passed to the Pod using `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). I could find no way for a Pod to directly access it's memory request and limit values.
+Using a `memoryUnits` value of "%L" or "%R" requires the Pod's memory request and limit values be passed to the Pod using `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). I could find no way for a Pod to directly access it's memory request and limit values.  
+**Example**  
+Once every hour there's a 50% chance BadPod allocates 80% of the memory limit for 10 minutes. 
+
+    "highMemory": {
+        "chance": 50,
+        "interval": "60m",
+        "duration": "10m",
+        "config": {
+            "memory": 80
+            "memoryUnits": "%L"
+        }
+    }
+
+
 
 ## Consume CPU
 This Bad consumes a fixed amount of CPU  
@@ -226,7 +240,18 @@ This Bad consumes a fixed amount of CPU
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`cpu` a CPU amount expressed as millicores, for example the value 500 means 500m or 0.5 of a CPU.  
-**Notes:**   
+`cpu` a integer CPU amount expressed as millicores, for example the value 500 means 500m or 0.5 of a CPU.  
+**Example:**   
+Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours. 
+
+    "highCpu": {
+        "chance": 100,
+        "interval": "2h",
+        "duration": "24h",
+        "chanceLimit": 1,
+        "config": {
+            "cpu": 1250
+        }
+    }
 
 
