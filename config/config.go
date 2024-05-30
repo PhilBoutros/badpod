@@ -3,10 +3,6 @@ package __
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
-
-	bads "main/bads"
-	base "main/bads/base"
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/rs/zerolog"
@@ -22,33 +18,47 @@ func init() {
 	viper.SetConfigType("json")
 	viper.AddConfigPath("./")
 	viper.AddConfigPath("/etc/config/")
-	err := viper.ReadInConfig()
-	if err != nil {
-		panic(fmt.Errorf("fatal error reading config file: %w", err))
-	}
-
-	unmarshal()
 
 	viper.OnConfigChange(func(e fsnotify.Event) {
 		log.Info().Msgf("Config file %s changed", e.Name)
-		unmarshal()
+		callAllWatchers()
 	})
 	viper.WatchConfig()
 
 }
 
-func unmarshal() {
-	for key, bad := range bads.Bads {
-		key = "bads." + key
-		if viper.IsSet(key) {
-			var bb base.BadBehavior
-			viper.UnmarshalKey(key, &bb)
-			bad.SetBadBehavior(bb)
-		}
+func ReadConfig() {
+	err := viper.ReadInConfig()
+	if err != nil {
+		panic(fmt.Errorf("fatal error reading config file: %w", err))
+	}
+	callAllWatchers()
+
+}
+
+var watchers []func()
+
+func AddConfigWatcher(f func()) {
+	watchers = append(watchers, f)
+}
+
+func callAllWatchers() {
+	for _, watcher := range watchers {
+		watcher()
 	}
 }
 
-func getStringOrJson(key string, def string) (string, bool) {
+func Unmarshal(key string, target any) bool {
+
+	if viper.IsSet(key) {
+		viper.UnmarshalKey(key, target)
+		return true
+	}
+
+	return false
+}
+
+func GetStringOrJson(key string, def string) (string, bool) {
 
 	if !viper.IsSet(key) {
 		return def, false
@@ -74,12 +84,13 @@ func getStringOrJson(key string, def string) (string, bool) {
 	}
 }
 
-func GenerateHttpResponse(w http.ResponseWriter) {
-	s, isJson := getStringOrJson("general.rootResponse", "BadPod is running!")
-	if isJson {
-		w.Header().Add("Content-Type", "application/json")
-	} else {
-		w.Header().Add("Content-Type", "text/plain")
+func GetString(key string, def string) (string, bool) {
+
+	if !viper.IsSet(key) {
+		return def, false
 	}
-	fmt.Fprint(w, s)
+
+	s := viper.GetString(key)
+
+	return s, true
 }

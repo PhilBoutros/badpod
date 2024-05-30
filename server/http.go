@@ -13,6 +13,29 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const DEFAULT_ROOT_RESPONSE = `BadPod is running!`
+const CONTENT_TYPE_TEXT = `text/plain`
+const CONTENT_TYPE_JSON = `application/json`
+
+var rootResponse string
+var rootContentType string
+
+func init() {
+	rootResponse = DEFAULT_ROOT_RESPONSE
+	rootContentType = CONTENT_TYPE_TEXT
+	config.AddConfigWatcher(onConfigChange)
+}
+
+func onConfigChange() {
+	var isJson bool
+	rootResponse, isJson = config.GetStringOrJson("general.rootResponse", DEFAULT_ROOT_RESPONSE)
+	if isJson {
+		rootContentType = CONTENT_TYPE_JSON
+	} else {
+		rootContentType = CONTENT_TYPE_TEXT
+	}
+}
+
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.Debug().Msgf("Processing a %s request for %s", r.Method, r.RequestURI)
@@ -48,7 +71,9 @@ func ServerHttp() {
 }
 
 func handleGet(w http.ResponseWriter, r *http.Request) {
-	config.GenerateHttpResponse(w)
+	w.Header().Add("Content-Type", rootContentType)
+	fmt.Fprint(w, rootResponse)
+
 }
 
 func handleReady(w http.ResponseWriter, r *http.Request) {

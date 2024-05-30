@@ -63,8 +63,8 @@ func (hm *highMemory) BeBad() {
 
 	hm.dataAllocated = false
 
-	units := getConfigString(hm.Config, "units", "%R")
-	value := getConfigInt(hm.Config, "value", 0)
+	units := getConfigString(hm.Config, "memoryUnits", "%R")
+	value := getConfigInt(hm.Config, "memory", 0)
 
 	if value <= 0 {
 		hm.LogWarn("config.value must be greater than 0")
@@ -129,8 +129,4 @@ func (hm *highMemory) BeGood() {
 
 func getCurrentMemory() (int, error) {
 	return getFileInt(`/sys/fs/cgroup/memory/memory.usage_in_bytes`)
-}
-
-func getCurrentCpu() (int, error) {
-	return getFileInt(`/sys/fs/cgroup/cpu/cpuacct.usage`)
 }
