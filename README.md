@@ -1,6 +1,11 @@
 # BadPod
 
-<img src="resources/badpod.svg" alt="BadPod logo" width="500"/>
+<!--<img src="resources/badpod.svg" alt="BadPod logo" width="500"/>-->
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="resources/badpod-dark.svg">
+  <img alt="BadPod logo" src="resources/badpod.svg">
+</picture>
 
 
 _BadPod_ is a container image that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. for multiple purposes, including:
