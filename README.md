@@ -6,7 +6,7 @@
 </picture>
 
 
-_BadPod_ is a container <span style="color: blue">image</span> that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. for multiple purposes, including:
+_BadPod_ is a container image that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. for multiple purposes, including:
 
 * Research into how your K8s cluster behaves under various error conditions
 * Research into how your cluster visualization tools display and report those conditions
@@ -77,7 +77,7 @@ When using the Configmap method, updating the Configmap will update all the norm
         }
     }
 
-## Generic Bad Behavior Settings
+## Generic Bad Behavior Parameters
 ### Chance
 **JSON key:** `chance`  
 **Type:** int from 0 to 100  
@@ -231,8 +231,6 @@ Once every hour there's a 50% chance BadPod allocates 80% of the memory limit fo
         }
     }
 
-
-
 ## Consume CPU
 This Bad consumes a fixed amount of CPU  
 **JSON key:** `highCpu`  
@@ -253,4 +251,12 @@ Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours.
         }
     }
 
-
+# FAQ
+## Why did you write this?
+While working on another project I found the need to get Pods in various states of readiness and liveness, and also consume CPU and memory for the purposes of testing K8s auto-scale. The lack (as far as I could tell) of a simple tool that did this led me to concieve BadPod. 
+## Why no REST API for dynamic configuration?
+One word, security. By using a ConfigMap all security is kept withing the boundies of K8s RBAC. REST API would require either: 1) no security, which seems unwise given BadPod's potential to DOS a K8s Node or Cluster, or 2) full AuthZ/AuthN which is certainly out of scope for v1.
+## Will more bad behaviors be added?
+Yes, based on feedback from v1
+## The current configuration setting don't allow any randomness, chaos, etc. Is that something that could be added?
+While the `chance` parameter allows for some temporal variability, the plan is to eventually support ranges for almost all configuration settings where the actual value will be a random value within the range. 
