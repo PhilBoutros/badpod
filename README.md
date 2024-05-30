@@ -1,10 +1,8 @@
 # BadPod
 
-<!--<img src="resources/badpod.svg" alt="BadPod logo" width="500"/>-->
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="resources/badpod-dark.svg">
-  <img alt="BadPod logo" src="resources/badpod.svg">
+  <img alt="BadPod logo" width="500" src="resources/badpod.svg">
 </picture>
 
 
@@ -154,7 +152,7 @@ There is a 50% chance that 5 minutes after startup the liveness endpoint will re
 ## Bad Behaviors
 
 ## Crash on startup
-This Bad causes an ungraceful crash at container startup
+This Bad causes an ungraceful crash at container startup  
 **JSON key:** `startupCrash`  
 **Type:** Startup  
 **Parameters:** chance, config  
@@ -162,7 +160,7 @@ This Bad causes an ungraceful crash at container startup
 `exitCode` an integer exit code used when calling `os.Exit()`
 
 ## Crash at runtime
-This Bad causes an ungraceful crash during normal container operation 
+This Bad causes an ungraceful crash during normal container operation  
 **JSON key:** `runtimeCrash`  
 **Type:** Normal  
 **Parameters:** chance, interval, chanceLimit, config  
@@ -181,8 +179,8 @@ The readiness endpoint is `/probe/ready`
 ## Become not ready
 This Bad causes the readiness endpoint to return 404  
 **JSON key:** `notReady`  
-**Type:** Normal 
-**Parameters:** chance, interval, duration, chanceLimit, badLimit
+**Type:** Normal  
+**Parameters:** chance, interval, duration, chanceLimit, badLimit  
 **Notes:**  
 The readiness endpoint is `/probe/ready`
 
@@ -211,5 +209,24 @@ This Bad causes an JSON formatted error to be logged to the console
 **Extra Config:**  
 `message` a string to return as the message value of the JSON log 
 
+## Consume memory
+This Bad consumes a fixed amount of memory  
+**JSON key:** `highMemory`  
+**Type:** Normal  
+**Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
+**Extra Config:**  
+`memory` a memory size that depends on memoryUnits  
+`memoryUnits` one of, "MB" meaning `memory` * 1000<sup>2</sup> bytes, "%R" meaning a percent of the Pod's memory request, or "%L" meaning a percent of the Pod's memory limit  
+**Notes:**   
+Using a `memoryUnits` value of "%L" or "%R" requires the Pod's memory request and limit values be passed to the Pod using `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). I could find no way for a Pod to directly access it's memory request and limit values.
+
+## Consume CPU
+This Bad consumes a fixed amount of CPU  
+**JSON key:** `highCpu`  
+**Type:** Normal  
+**Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
+**Extra Config:**  
+`cpu` a CPU amount expressed as millicores, for example the value 500 means 500m or 0.5 of a CPU.  
+**Notes:**   
 
 
