@@ -12,7 +12,7 @@ data:
     "general": {
       "rootResponse": "Hello from BadPod!",
       "logging": {
-        "level": "DEBUG"
+        "level": "INFO"
       }
     },
     "bads": {
@@ -44,7 +44,7 @@ data:
           }
       },
       "highCpu": {
-          "chance": 100,
+          "chance": 0,
           "interval": "10s",
           "duration": "30h",
           "chanceLimit": 1,
@@ -125,10 +125,10 @@ spec:
         resources:
           requests:
             memory: "32Mi"
-            cpu: "500m"
+            cpu: 0.5
           limits:
             memory: "64Mi"
-            cpu: "2000m"
+            cpu: "1500m"
         env:
         - name: BADPOD_NAME
           valueFrom:
