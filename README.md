@@ -1,12 +1,18 @@
 # BadPod
 
+<style>
+mark{
+    color:yellow;
+}
+</style>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="resources/badpod-dark.svg">
   <img alt="BadPod logo" width="500" src="resources/badpod.svg">
 </picture>
 
 
-_BadPod_ is a container image that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. for multiple purposes, including:
+_BadPod_ is a container <mark>image</mark> that behaves badly on purpose when used in a Kubernetes Pod. Its goal is to provide a configuration driven way to generate various Pod errors, states, compute and memory levels, logs, etc. for multiple purposes, including:
 
 * Research into how your K8s cluster behaves under various error conditions
 * Research into how your cluster visualization tools display and report those conditions
@@ -26,7 +32,6 @@ _BadPod_ can generate the following bad behaviors:
 * Log an error 
 
 All these behaviors have multiple parameters allowing close control over when, if, and for how long any of these behaviors occur.  
-Note: _BadPod_ is not a replacement for more comprenhsive chaos tools like [Chaos Mesh](https://chaos-mesh.org/) and [Litmus ChaosHub](https://hub.litmuschaos.io/) but is significantly more straighforward to use and is less invasive than those tools.
 
 # Using BadPod
 
