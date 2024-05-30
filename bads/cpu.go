@@ -4,7 +4,6 @@ import (
 	base "main/bads/base"
 	"time"
 
-	"github.com/inhies/go-bytesize"
 	"github.com/rs/zerolog/log"
 )
 
@@ -44,7 +43,7 @@ func (hc *highCpu) Go() {
 		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_MEMORY_REQUEST, err)
 	}
 
-	hc.LogInfo("CPU request value is %s", bytesize.New(float64(req)))
+	hc.LogInfo("CPU request value is %d", req)
 	hc.request = req
 
 	lim, err := getEnvInt(BADPOD_CPU_LIMIT)
@@ -54,7 +53,7 @@ func (hc *highCpu) Go() {
 		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_MEMORY_LIMIT, err)
 	}
 
-	hc.LogInfo("CPU limit value is %s", bytesize.New(float64(lim)))
+	hc.LogInfo("CPU limit value is %d", lim)
 	hc.limit = lim
 
 	hc.NormalBad.Go(hc)
@@ -112,7 +111,7 @@ func monitorCpu(target int, stop chan int) {
 
 	log.Debug().Msgf("Inital values - Gorountine Count: %d, Run: %v, Sleep: %v", goRoutineCount, run, sleep)
 
-	// Make a channel for each CPU generator 
+	// Make a channel for each CPU generator
 	// and start each one
 
 	chs := make([]chan loadParams, goRoutineCount)
@@ -200,7 +199,7 @@ func generateCpu(params chan loadParams, sleep time.Duration, run time.Duration)
 	}
 }
 
-// Since I abandoned averaging (note the 1 in the array below) this 
+// Since I abandoned averaging (note the 1 in the array below) this
 // class can be simplified or removed.
 
 type trackCpu struct {
