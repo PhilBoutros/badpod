@@ -34,21 +34,35 @@ func getFileInt(name string) (int, error) {
 	return num, nil
 }
 
-
 func getConfigString(config map[string]interface{}, key string, def string) string {
-	key = strings.ToLower(key)
-	val, ok := config[key].(string)
-	if ok {
-		return val
+	if config != nil {
+		key = strings.ToLower(key)
+		val, ok := config[key].(string)
+		if ok {
+			return val
+		}
 	}
 	return def
 }
 
 func getConfigInt(config map[string]interface{}, key string, def int) int {
-	key = strings.ToLower(key)
-	val, ok := config[key].(float64)
-	if ok {
-		return int(val)
+	if config != nil {
+		key = strings.ToLower(key)
+		val, ok := config[key].(float64)
+		if ok {
+			return int(val)
+		}
+	}
+	return def
+}
+
+func getConfigNumber(config map[string]interface{}, key string, def float64) float64 {
+	if config != nil {
+		key = strings.ToLower(key)
+		val, ok := config[key].(float64)
+		if ok {
+			return val
+		}
 	}
 	return def
 }
