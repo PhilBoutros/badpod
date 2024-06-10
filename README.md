@@ -87,11 +87,13 @@ When using the Configmap method, updating the Configmap will update all the norm
 **JSON key:** `interval`  
 **Type:** string in Go's Duration [syntax](https://pkg.go.dev/maze.io/x/duration#ParseDuration).   
 **Description:** The amount of time the bad will wait between tests of the chance. That is if the _interval_ were **10s** and _chance_ were **30** then every 10 seconds the Pod has a 30% chance of executing the bad behavior.  
+**Note:** Despite the documentation sited above, d (day), w (week), and y (year) sufixes are not supported.
 
 ### Duration
 **JSON key:** `duration`  
 **Type:** string in Go's Duration [syntax](https://pkg.go.dev/maze.io/x/duration#ParseDuration).   
-**Description:** The amount of time the bad will continue it's bad behavior once started. Duration is not applicable to all bads.
+**Description:** The amount of time the bad will continue it's bad behavior once started. Duration is not applicable to all bads.  
+**Note:** Despite the documentation sited above, d (day), w (week), and y (year) sufixes are not supported.
 
 ### Chance Limit
 **JSON key:** `chanceLimit`  
@@ -214,8 +216,12 @@ This Bad consumes a fixed amount of memory
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`memory` an integer memory size that depends on memoryUnits  
-`memoryUnits` one of, "MB" meaning `memory` * 1000<sup>2</sup> bytes, "%R" meaning a percent of the Pod's memory request, or "%L" meaning a percent of the Pod's memory limit  
+`memory` an integer memory size that depends on memoryUnits **required**  
+`memoryUnits` one of:  
+- "MB" meaning `memory` * 1000<sup>2</sup> bytes **default**
+- "%R" meaning a percent of the Pod's memory request
+- "%L" meaning a percent of the Pod's memory limit  
+
 **Notes:**   
 Using a `memoryUnits` value of "%L" or "%R" requires the Pod's memory request and limit values be passed to the Pod using `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). I could find no way for a Pod to directly access it's memory request and limit values.  
 **Example**  
@@ -237,7 +243,13 @@ This Bad consumes a fixed amount of CPU
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`cpu` a integer CPU amount expressed as millicores, for example the value 500 means 500m or 0.5 of a CPU.  
+`cpu` an amount of CPU dependent on the value of `cpuUnits` **required**  
+`cpuUnits` one of:
+- "C" where `cpu` is the number of CPUs, that is a `cpu` value of 0.5 means half a CPU **default**
+- "M" where `cpu` is the number of millicores, that is a `cpu` value of 250 means a quarter of a CPU
+- "%R" where `cpu` is a percent of the Pod's CPU request
+- "%L" where `cpu` is a percent of the Pod's CPU limit
+
 **Example:**   
 Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours. 
 
@@ -250,6 +262,8 @@ Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours.
             "cpu": 1250
         }
     }
+**Warning**
+Due to how GOMAXPROCS is set in containers (based on the K8s Node's CPU count, not the CPU limit of the Pod), setting `cpu` to a high value, up to and including all the CPU resources on the K8s Node, could temporarily starve other Pods and potentially bring down the Node. There may be angument for restricting `cpu` to the Pod's CPU limit but in the interest of allowing BadPod to be bad this is not the case in v1.
 
 # FAQ
 ## Why did you write this?
@@ -257,6 +271,6 @@ While working on another project I found the need to get Pods in various states 
 ## Why no REST API for dynamic configuration?
 One word, security. By using a ConfigMap all security is kept withing the boundies of K8s RBAC. REST API would require either: 1) no security, which seems unwise given BadPod's potential to DOS a K8s Node or Cluster, or 2) full AuthZ/AuthN which is certainly out of scope for v1.
 ## Will more bad behaviors be added?
-Yes, based on feedback from v1
+Yes, based on feedback from v1.
 ## The current configuration setting don't allow any randomness, chaos, etc. Is that something that could be added?
 While the `chance` parameter allows for some temporal variability, the plan is to eventually support ranges for almost all configuration settings where the actual value will be a random value within the range. 
