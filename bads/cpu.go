@@ -1,17 +1,17 @@
 package bads
 
 import (
+	"errors"
 	base "main/bads/base"
 	"time"
-
-	"github.com/rs/zerolog/log"
 )
 
 type highCpu struct {
 	base.NormalBad
-	request int
-	limit   int
-	stopCh  chan int
+	request          int
+	limit            int
+	stopCh           chan int
+	targetMillicores int
 }
 
 type loadParams struct {
@@ -26,6 +26,15 @@ const BADPOD_CPU_LIMIT = "BADPOD_CPU_LIMIT"
 const TOTAL = 100 * time.Millisecond
 const STEP = 1 * time.Millisecond
 
+type cpuUnits string
+
+const (
+	CpuUnits        cpuUnits = "C"
+	MillicoresUnits cpuUnits = "M"
+	CpuRequestUnits cpuUnits = "%R"
+	CpuLimitUnits   cpuUnits = "%L"
+)
+
 func init() {
 	hc := highCpu{
 		NormalBad: base.NewNormalBad("highCpu", "High CPU"),
@@ -35,37 +44,53 @@ func init() {
 }
 
 func (hc *highCpu) Go() {
+	hc.NormalBad.Go(hc)
+}
+
+func (hc *highCpu) Verify() bool {
 
 	req, err := getEnvInt(BADPOD_CPU_REQUEST)
 
 	if err != nil {
-		req = 0
-		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_MEMORY_REQUEST, err)
+		req = -1
+		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_CPU_REQUEST, err)
 	}
 
 	hc.LogInfo("CPU request value is %d", req)
-	hc.request = req
 
 	lim, err := getEnvInt(BADPOD_CPU_LIMIT)
 
 	if err != nil {
-		lim = 0
-		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_MEMORY_LIMIT, err)
+		lim = -1
+		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_CPU_LIMIT, err)
 	}
 
 	hc.LogInfo("CPU limit value is %d", lim)
+
+	target := getConfigNumber(hc.Config, "cpu", -1)
+	if target == -1 {
+		hc.LogWarn("the 'cpu' parameter must be set, bad disabled")
+		return false
+	}
+
+	targetUnits := getConfigString(hc.Config, "cpuUnits", "C")
+
+	millicores, err := getMillicores(target, targetUnits, req, lim)
+
+	if err != nil {
+		hc.LogWarn("%s", err)
+		return false
+	}
+
+	hc.targetMillicores = millicores
+	hc.request = req
 	hc.limit = lim
-
-	hc.NormalBad.Go(hc)
-}
-
-func (hc *highCpu) Verify() {
+	return true
 }
 
 func (hc *highCpu) BeBad() {
-	target := getConfigInt(hc.Config, "cpu", 500)
 	hc.stopCh = make(chan int)
-	go monitorCpu(target, hc.stopCh)
+	go monitorCpu(hc.targetMillicores, hc)
 }
 
 func (hc *highCpu) BeGood() {
@@ -90,7 +115,7 @@ func dir(x int) int {
 	return 1
 }
 
-func monitorCpu(target int, stop chan int) {
+func monitorCpu(target int, hc *highCpu) {
 
 	// check CPU every one second
 
@@ -109,7 +134,7 @@ func monitorCpu(target int, stop chan int) {
 	run := TOTAL * time.Duration(perGoRoutineTarget) / 1000
 	sleep := TOTAL - run
 
-	log.Debug().Msgf("Inital values - Gorountine Count: %d, Run: %v, Sleep: %v", goRoutineCount, run, sleep)
+	hc.LogDebug("Inital values - Gorountine Count: %d, Run: %v, Sleep: %v", goRoutineCount, run, sleep)
 
 	// Make a channel for each CPU generator
 	// and start each one
@@ -137,7 +162,7 @@ func monitorCpu(target int, stop chan int) {
 
 	for {
 		select {
-		case <-stop:
+		case <-hc.stopCh:
 			{
 				return
 			}
@@ -150,14 +175,14 @@ func monitorCpu(target int, stop chan int) {
 				if absDeltaCpu > target/100 {
 					direction := dir(deltaCpu)
 					if direction == 1 {
-						run = run + STEP
-						sleep = sleep - STEP
+						run = min(run+STEP, TOTAL)
+						sleep = max(sleep-STEP, 0)
 					} else {
-						run = run - STEP
-						sleep = sleep + STEP
+						run = max(run-STEP, 0)
+						sleep = min(sleep+STEP, TOTAL)
 					}
 
-					log.Debug().Msgf("Average CPU %dm, Delta CPU: %dm, Run: %v, Sleep: %v", avgCpu, deltaCpu, run, sleep)
+					hc.LogDebug("Average CPU %dm, Delta CPU: %dm, Run: %v, Sleep: %v", avgCpu, deltaCpu, run, sleep)
 
 					for i := 0; i < len(chs); i++ {
 						chs[i] <- loadParams{
@@ -168,7 +193,7 @@ func monitorCpu(target int, stop chan int) {
 					}
 
 				} else {
-					log.Debug().Msgf("Average CPU %dm, Delta CPU: %dm", avgCpu, deltaCpu)
+					hc.LogDebug("Average CPU %dm, Delta CPU: %dm", avgCpu, deltaCpu)
 				}
 
 				tc.start()
@@ -240,4 +265,33 @@ func (tc *trackCpu) end() int {
 	}
 	avgCpu = avgCpu / len(tc.cpuHistory)
 	return avgCpu
+}
+
+func getMillicores(target float64, targetUnits string, request int, limit int) (int, error) {
+
+	var millicores int
+	switch cpuUnits(targetUnits) {
+	case CpuUnits:
+		millicores = int(target * 1000)
+	case MillicoresUnits:
+		millicores = int(target)
+	case CpuRequestUnits:
+		if request == -1 {
+			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Request' value is not available, bad disabled")
+		}
+		millicores = request * int(target) / 100
+	case CpuLimitUnits:
+		if limit == -1 {
+			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Limit' value is not available, bad disabled")
+		}
+		millicores = limit * int(target) / 100
+	default:
+		return 0, errors.New("invalid value of 'cpuUnits' parameter, bad disabled")
+	}
+
+	if millicores < 1 || millicores > 10000 {
+		return 0, errors.New("CPU value must be between 1 and 10000 millicores, bad disabled")
+	}
+
+	return millicores, nil
 }
