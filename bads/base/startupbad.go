@@ -19,12 +19,6 @@ func NewStartupBad(name string, displayName string) StartupBad {
 	}
 }
 
-func (b *StartupBad) verify() {
-	if b.BadBehavior.Config == nil {
-		b.BadBehavior.Config = make(map[string]interface{})
-	}
-}
-
 func (b *StartupBad) Go(ba BadActor) {
 	log.Debug().Msgf("Go called")
 	durationTimer := time.NewTimer(maxDuration)
@@ -32,8 +26,9 @@ func (b *StartupBad) Go(ba BadActor) {
 		select {
 		case b.BadBehavior = <-b.ch:
 			b.LogInfo("got new config from channel: %+v", b.BadBehavior)
-			b.verify()
-			ba.Verify()
+			if !ba.Verify() {
+				b.Chance = 0
+			}
 			if !b.done {
 				if rand.Intn(100) < b.Chance {
 					ba.BeBad()

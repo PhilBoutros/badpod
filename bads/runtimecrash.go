@@ -21,7 +21,8 @@ func (rc *runtimeCrash) Go() {
 	rc.NormalBad.Go(rc)
 }
 
-func (rc *runtimeCrash) Verify() {
+func (rc *runtimeCrash) Verify() bool {
+	return true
 }
 
 func (rc *runtimeCrash) BeBad() {

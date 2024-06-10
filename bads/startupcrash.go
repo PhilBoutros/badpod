@@ -20,7 +20,8 @@ func (sc *startupCrash) Go() {
 	sc.StartupBad.Go(sc)
 }
 
-func (sc *startupCrash) Verify() {
+func (sc *startupCrash) Verify() bool {
+	return true
 }
 
 func (sc *startupCrash) BeBad() {

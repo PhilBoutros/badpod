@@ -22,7 +22,8 @@ func (le *logError) Go() {
 	le.NormalBad.Go(le)
 }
 
-func (le *logError) Verify() {
+func (le *logError) Verify() bool {
+	return true
 }
 
 func (le *logError) BeBad() {

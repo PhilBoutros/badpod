@@ -18,7 +18,7 @@ type BadActor interface {
 	DisplayName() string
 	SetBadBehavior(BadBehavior)
 	Go()
-	Verify()
+	Verify() bool
 	BeBad()
 	BeGood()
 }

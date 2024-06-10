@@ -49,12 +49,6 @@ func (b *NormalBad) logBad() {
 	}
 }
 
-func (b *NormalBad) verify() {
-	if b.BadBehavior.Config == nil {
-		b.BadBehavior.Config = make(map[string]interface{})
-	}
-}
-
 func (b *NormalBad) Go(ba BadActor) {
 
 	b.LogDebug("Go called")
@@ -64,8 +58,9 @@ func (b *NormalBad) Go(ba BadActor) {
 		select {
 		case b.BadBehavior = <-b.ch:
 			b.LogInfo("got new config from channel: %+v", b.BadBehavior)
-			b.verify()
-			ba.Verify()
+			if !ba.Verify() {
+				b.Chance = 0
+			}
 			if b.Chance > 0 && !b.disabled() {
 				intervalTicker.Reset(b.Interval)
 			} else {

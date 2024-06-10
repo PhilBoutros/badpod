@@ -20,7 +20,8 @@ func (tb *testBad) Go() {
 	tb.NormalBad.Go(tb)
 }
 
-func (tb *testBad) Verify() {
+func (tb *testBad) Verify() bool {
+	return true
 }
 
 func (tb *testBad) BeBad() {

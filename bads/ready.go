@@ -48,7 +48,8 @@ func (nr *notReady) Go() {
 	nr.NormalBad.Go(nr)
 }
 
-func (nr *notReady) Verify() {
+func (nr *notReady) Verify() bool {
+	return true
 }
 
 func (d *delayReady) BeBad() {
@@ -63,5 +64,6 @@ func (dr *delayReady) Go() {
 	dr.StartupBad.Go(dr)
 }
 
-func (d *delayReady) Verify() {
+func (d *delayReady) Verify() bool {
+	return true
 }

@@ -38,7 +38,8 @@ func (nl *notLive) Go() {
 	nl.NormalBad.Go(nl)
 }
 
-func (nl *notLive) Verify() {
+func (nl *notLive) Verify() bool {
+	return true
 }
 
 func (nl *notLive) BeBad() {
@@ -53,7 +54,8 @@ func (dl *delayLive) Go() {
 	dl.StartupBad.Go(dl)
 }
 
-func (dl *delayLive) Verify() {
+func (dl *delayLive) Verify() bool {
+	return true
 }
 
 func (dl *delayLive) BeBad() {
