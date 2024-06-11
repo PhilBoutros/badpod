@@ -158,7 +158,7 @@ This Bad causes an ungraceful crash at container startup
 **Type:** Startup  
 **Parameters:** chance, config  
 **Extra Config:**  
-`exitCode` an integer exit code used when calling `os.Exit()`
+`exitCode` an integer exit code  
 
 ## Crash at runtime
 This Bad causes an ungraceful crash during normal container operation  
@@ -166,7 +166,7 @@ This Bad causes an ungraceful crash during normal container operation
 **Type:** Normal  
 **Parameters:** chance, interval, chanceLimit, config  
 **Extra Config:**  
-`exitCode` an integer exit code used when calling `os.Exit()`
+`exitCode` an integer exit code  
 
 ## Delay readiness 
 This Bad causes the readiness endpoint to return 404 for a period after container startup  
@@ -208,7 +208,8 @@ This Bad causes an JSON formatted error to be logged to the console
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`message` a string to return as the message value of the JSON log 
+`message`  
+&nbsp;a string to return as the message value of the JSON log 
 
 ## Consume memory
 This Bad consumes a fixed amount of memory  
@@ -216,14 +217,18 @@ This Bad consumes a fixed amount of memory
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`memory` an integer memory size that depends on memoryUnits **required**  
-`memoryUnits` one of:  
-- "MB" meaning `memory` * 1000<sup>2</sup> bytes **default**
-- "%R" meaning a percent of the Pod's memory request
-- "%L" meaning a percent of the Pod's memory limit  
+`memory`  
+&nbsp;an integer memory size that depends on`memoryUnits`**required**  
+`memoryUnits`  
+&nbsp;one of (case insensitive):  
+- "mb" where`memory`is the number of megabytes **default**
+- "%r" where`memory`is a percent of the Pod's memory request
+- "%l" where`memory`is a percent of the Pod's memory limit
 
 **Notes:**   
-Using a `memoryUnits` value of "%L" or "%R" requires the Pod's memory request and limit values be passed to the Pod using `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). I could find no way for a Pod to directly access it's memory request and limit values.  
+1. As a sanity mechanism, if the target memory value is greater than 10GB this bad will be disabled.  
+2. Using a`memoryUnits` value of "%l" or "%r" requires the Pod's memory request and limit values be passed to the Pod using`BADPOD_MEMORY_REQUEST`and`BADPOD_MEMORY_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). 
+
 **Example**  
 Once every hour there's a 50% chance BadPod allocates 80% of the memory limit for 10 minutes. 
 
@@ -243,12 +248,18 @@ This Bad consumes a fixed amount of CPU
 **Type:** Normal  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
-`cpu` an amount of CPU dependent on the value of `cpuUnits` **required**  
-`cpuUnits` one of:
-- "C" where `cpu` is the number of CPUs, that is a `cpu` value of 0.5 means half a CPU **default**
-- "M" where `cpu` is the number of millicores, that is a `cpu` value of 250 means a quarter of a CPU
-- "%R" where `cpu` is a percent of the Pod's CPU request
-- "%L" where `cpu` is a percent of the Pod's CPU limit
+`cpu`  
+&nbsp;a target amount of CPU dependent on the value of`cpuUnits` **required**  
+`cpuUnits`  
+&nbsp;one of (case insensitive) :
+- "c" where`cpu`is the number of CPUs, that is a *cpu* value of 0.5 means half a CPU **default**
+- "m" where`cpu`is the number of millicores, that is a *cpu* value of 250 means a quarter of a CPU
+- "%r" where`cpu`is a percent of the Pod's CPU request
+- "%l" where`cpu`is a percent of the Pod's CPU limit  
+
+**Notes**  
+1. As a sanity mechanism, if the target CPU value is greater than 10 CPUs this bad will be disabled.  
+2. Using a`cpuUnits`value of "%l" or "%r" requires the Pod's CPU request and limit values be passed to the Pod using`BADPOD_CPU_REQUEST`and`BADPOD_CPU_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). 
 
 **Example:**   
 Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours. 
@@ -259,11 +270,10 @@ Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours.
         "duration": "24h",
         "chanceLimit": 1,
         "config": {
-            "cpu": 1250
+            "cpu": 1250,
+            "cpuUnits": "m"
         }
     }
-**Warning**
-Due to how GOMAXPROCS is set in containers (based on the K8s Node's CPU count, not the CPU limit of the Pod), setting `cpu` to a high value, up to and including all the CPU resources on the K8s Node, could temporarily starve other Pods and potentially bring down the Node. There may be angument for restricting `cpu` to the Pod's CPU limit but in the interest of allowing BadPod to be bad this is not the case in v1.
 
 # FAQ
 ## Why did you write this?
