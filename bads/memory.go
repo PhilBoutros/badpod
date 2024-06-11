@@ -8,6 +8,7 @@ import "C"
 import (
 	"errors"
 	base "main/bads/base"
+	"strings"
 
 	"github.com/inhies/go-bytesize"
 	"golang.org/x/sys/unix"
@@ -141,7 +142,7 @@ func getCurrentMemory() (int, error) {
 func getBytes(target float64, targetUnits string, request int, limit int) (int, error) {
 
 	var bytes int
-	switch memoryUnits(targetUnits) {
+	switch memoryUnits(strings.ToUpper(targetUnits)) {
 	case MegabyteUnits:
 		bytes = int(target * 1000 * 1024)
 	case MemRequestUnits:

@@ -3,6 +3,7 @@ package bads
 import (
 	"errors"
 	base "main/bads/base"
+	"strings"
 	"time"
 )
 
@@ -25,15 +26,6 @@ const BADPOD_CPU_LIMIT = "BADPOD_CPU_LIMIT"
 
 const TOTAL = 100 * time.Millisecond
 const STEP = 1 * time.Millisecond
-
-type cpuUnits string
-
-const (
-	CpuUnits        cpuUnits = "C"
-	MillicoresUnits cpuUnits = "M"
-	CpuRequestUnits cpuUnits = "%R"
-	CpuLimitUnits   cpuUnits = "%L"
-)
 
 func init() {
 	hc := highCpu{
@@ -73,7 +65,7 @@ func (hc *highCpu) Verify() bool {
 		return false
 	}
 
-	targetUnits := getConfigString(hc.Config, "cpuUnits", "C")
+	targetUnits := getConfigString(hc.Config, "cpuUnits", "c")
 
 	millicores, err := getMillicores(target, targetUnits, req, lim)
 
@@ -267,10 +259,19 @@ func (tc *trackCpu) end() int {
 	return avgCpu
 }
 
+type cpuUnits string
+
+const (
+	CpuUnits        cpuUnits = "C"
+	MillicoresUnits cpuUnits = "M"
+	CpuRequestUnits cpuUnits = "%R"
+	CpuLimitUnits   cpuUnits = "%L"
+)
+
 func getMillicores(target float64, targetUnits string, request int, limit int) (int, error) {
 
 	var millicores int
-	switch cpuUnits(targetUnits) {
+	switch cpuUnits(strings.ToUpper(targetUnits)) {
 	case CpuUnits:
 		millicores = int(target * 1000)
 	case MillicoresUnits:

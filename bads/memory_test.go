@@ -4,6 +4,8 @@ import "testing"
 
 func TestGetBytes(t *testing.T) {
 
+	const MB = 1024 * 1000
+
 	testCases := []struct {
 		name          string
 		target        float64
@@ -14,26 +16,15 @@ func TestGetBytes(t *testing.T) {
 		isErr         bool
 	}{
 		{"Good MB fraction", 0.5, "MB", 0, 0, 1024 * 500, false},
-		{"Good MB integer", 3, "MB", 0, 0, 3 * 1024 * 1000, false},
-		{"Good Request %", 110, "%R", 1000 * 1024, 3 * 1000 * 1024, 1100 * 1024, false},
-		{"Good Limit %", 55, "%L", 1000 * 1024, 3 * 1000 * 1024, 1689600, false},
-		{"Missing Request %", 110, "%R", -1, 1000 * 1024, 1100 * 1024, true},
-		{"Missing Limit %", 110, "%L", 1000 * 1024, -1, 1100 * 1024, true},
-		/*
-			{"Good Millicores", 500, "M", 0, 0, 500, false},
-			{"Good Request %", 110, "%R", 500, 1000, 550, false},
-			{"Missing Request %", 110, "%R", -1, 1000, 550, true},
-			{"Missing Limit %", 110, "%L", 500, -1, 550, true},
-			{"Good Limit %", 40, "%L", 500, 1000, 400, false},
-			{"Bad Units", 500, "XXX", 0, 0, 500, true},
-			{"Bottom CPU value", 1, "M", 0, 0, 1, false},
-			{"Top CPU", 10, "C", 0, 0, 10000, false},
-			{"Low CPU", 0, "M", 0, 0, 0, true},
-			{"High CPU millicores", 10001, "M", 0, 0, 10001, true},
-			{"High CPU", 10.1, "C", 0, 0, 10100, true},
-			{"Top CPU Request %", 2000, "%R", 500, 1000, 10000, false},
-			{"High CPU Request %", 2001, "%R", 500, 1000, 10005, true},
-		*/
+		{"Good MB integer", 3.4, "MB", 0, 0, 3.4 * MB, false},
+		{"Good Request %", 110, "%R", MB, 3 * MB, 1.1 * MB, false},
+		{"Lower case", 110, "%r", MB, 3 * MB, 1.1 * MB, false},
+		{"Good Limit %", 55, "%L", MB, 3 * MB, 1689600, false},
+		{"Missing Request %", 110, "%R", -1, MB, 1.1 * MB, true},
+		{"Missing Limit %", 110, "%L", MB, -1, 1.1 * MB, true},
+		{"Negative value 1", -110, "%L", MB, 3 * MB, 1.1 * MB, true},
+		{"Negative value 2", 110, "%L", MB, -MB, 1.1 * MB, true},
+		{"Negative value 3", 110, "%R", -MB, MB, 1.1 * MB, true},
 	}
 
 	for _, tc := range testCases {
