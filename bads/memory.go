@@ -67,6 +67,8 @@ func (hm *highMemory) Verify() bool {
 
 	hm.LogInfo("memory limit value is %s", bytesize.New(float64(lim)))
 
+	
+
 	target := getConfigNumber(hm.Config, "memory", -1)
 	if target == -1 {
 		hm.LogWarn("the 'memory' parameter must be set, bad disabled")

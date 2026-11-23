@@ -3,6 +3,7 @@ package __
 import (
 	"fmt"
 	"net/http"
+	"runtime"
 	"time"
 
 	bads "main/bads"
@@ -52,7 +53,8 @@ func ServerHttp() {
 
 	log.Info().Msgf("BadPod listening for HTTP on port %s", port)
 
-	r.HandleFunc("/", handleGet).Methods("GET")
+	r.HandleFunc("/", handleRoot).Methods("GET")
+	r.HandleFunc("/info", handleInfo).Methods("GET")
 	r.HandleFunc("/probe/ready", handleReady).Methods("GET")
 	r.HandleFunc("/probe/live", handleLive).Methods("GET")
 	r.NotFoundHandler = http.HandlerFunc(handleNotFound)
@@ -70,10 +72,13 @@ func ServerHttp() {
 	}
 }
 
-func handleGet(w http.ResponseWriter, r *http.Request) {
+func handleRoot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Content-Type", rootContentType)
 	fmt.Fprint(w, rootResponse)
+}
 
+func handleInfo(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintf(w, "runtime.GOMAXPROCS(0) is: %d", runtime.GOMAXPROCS(0))
 }
 
 func handleReady(w http.ResponseWriter, r *http.Request) {

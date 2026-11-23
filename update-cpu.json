@@ -1,0 +1,17 @@
+{
+    "spec": {
+        "containers": [
+            {
+                "name": "qos-demo-ctr-5",
+                "resources": {
+                    "requests": {
+                        "cpu": "800m"
+                    },
+                    "limits": {
+                        "cpu": "800m"
+                    }
+                }
+            }
+        ]
+    }
+}

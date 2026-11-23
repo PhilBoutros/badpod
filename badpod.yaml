@@ -12,7 +12,7 @@ data:
     "general": {
       "rootResponse": "Hello from BadPod!",
       "logging": {
-        "level": "INFO"
+        "level": "DEBUG"
       }
     },
     "bads": {
@@ -44,12 +44,13 @@ data:
           }
       },
       "highCpu": {
-          "chance": 0,
+          "chance": 100,
           "interval": "10s",
           "duration": "30h",
           "chanceLimit": 1,
           "config": {
-            "cpu": 1900
+            "cpu": 500,
+            "cpuUnits": "M"
           }
       },
       "delayReady": {
@@ -125,10 +126,10 @@ spec:
         resources:
           requests:
             memory: "32Mi"
-            cpu: 0.5
+            cpu: 0.4 
           limits:
             memory: "64Mi"
-            cpu: "1500m"
+            cpu: 1.0
         env:
         - name: BADPOD_NAME
           valueFrom:
