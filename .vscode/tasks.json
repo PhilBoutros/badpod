@@ -1,0 +1,24 @@
+{
+    // Ctrl+Shift+B runs the default build task below.
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build & deploy to Minikube",
+            "type": "shell",
+            "command": "${workspaceFolder}/build.sh",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": "$go"
+        }
+    ]
+}

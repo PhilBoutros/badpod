@@ -12,7 +12,7 @@ data:
     "general": {
       "rootResponse": "Hello from BadPod!",
       "logging": {
-        "level": "DEBUG"
+        "level": "INFO"
       }
     },
     "bads": {

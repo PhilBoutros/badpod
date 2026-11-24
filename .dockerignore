@@ -1,0 +1,9 @@
+.git
+.github
+.vscode
+resources
+*.md
+LICENSE
+build.sh
+badpod.yaml
+image.tar

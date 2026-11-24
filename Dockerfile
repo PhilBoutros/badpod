@@ -2,11 +2,12 @@ FROM golang:1.22 AS go-build
 
 WORKDIR /app
 
+# Download Go modules first so this layer is cached across code changes
+COPY go.mod go.sum ./
+RUN go mod download
+
 # Copy backend code
 COPY . ./
-
-# Download Go modules
-RUN go mod download
 
 # Build
 RUN CGO_ENABLED=1 GOOS=linux go build -o badpod
