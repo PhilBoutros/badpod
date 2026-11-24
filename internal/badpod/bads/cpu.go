@@ -2,7 +2,7 @@ package bads
 
 import (
 	"errors"
-	base "main/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"strings"
 	"time"
 )

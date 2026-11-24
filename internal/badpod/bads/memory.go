@@ -7,7 +7,7 @@ import "C"
 
 import (
 	"errors"
-	base "main/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"strings"
 
 	"github.com/inhies/go-bytesize"

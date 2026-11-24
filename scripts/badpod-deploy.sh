@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build BadPod inside Minikube and roll it out to the cluster.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 # Unique tag per build so Kubernetes always rolls out the new image.
 TAG="badpod:$(git rev-parse --short HEAD)-$(date +%s)"
 
 echo "==> Building $TAG inside Minikube"
-minikube image build -t "$TAG" .
+minikube image build -t "$TAG" -f build/badpod/Dockerfile .
 
 # `minikube image build` can exit 0 when the build fails, so confirm the image
 # exists before deploying a tag the cluster can't pull.
@@ -17,7 +17,7 @@ if ! minikube image ls | grep -qxF "docker.io/library/$TAG"; then
 fi
 
 echo "==> Applying manifest"
-sed "s|image: badpod:v1|image: $TAG|" badpod.yaml | kubectl apply -f -
+sed "s|image: badpod:v1|image: $TAG|" deploy/badpod/badpod.yaml | kubectl apply -f -
 
 echo "==> Waiting for rollout"
 kubectl -n badpod-ns rollout status deploy/badpod-deployment --timeout=120s

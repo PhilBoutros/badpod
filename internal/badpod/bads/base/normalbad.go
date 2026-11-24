@@ -1,4 +1,4 @@
-package __
+package base
 
 import (
 	"fmt"

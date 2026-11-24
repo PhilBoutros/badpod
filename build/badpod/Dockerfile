@@ -10,7 +10,7 @@ RUN go mod download
 COPY . ./
 
 # Build
-RUN CGO_ENABLED=1 GOOS=linux go build -o badpod
+RUN CGO_ENABLED=1 GOOS=linux go build -o badpod ./cmd/badpod
 RUN go test -v ./...
 
 FROM gcr.io/distroless/base-debian12:nonroot

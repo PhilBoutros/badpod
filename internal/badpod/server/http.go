@@ -1,4 +1,4 @@
-package __
+package server
 
 import (
 	"fmt"
@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"time"
 
-	bads "main/bads"
-	config "main/config"
+	"github.com/PhilBoutros/badpod/internal/badpod/bads"
+	"github.com/PhilBoutros/badpod/internal/badpod/config"
 
 	mux "github.com/gorilla/mux"
 

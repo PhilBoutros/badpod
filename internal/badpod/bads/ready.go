@@ -1,7 +1,7 @@
 package bads
 
 import (
-	base "main/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"sync/atomic"
 )
 

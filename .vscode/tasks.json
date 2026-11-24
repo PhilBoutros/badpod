@@ -3,9 +3,9 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Build & deploy to Minikube",
+            "label": "BadPod: build & deploy to Minikube",
             "type": "shell",
-            "command": "${workspaceFolder}/build.sh",
+            "command": "${workspaceFolder}/scripts/badpod-deploy.sh",
             "options": {
                 "cwd": "${workspaceFolder}"
             },

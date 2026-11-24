@@ -1,4 +1,4 @@
-package __
+package config
 
 import (
 	"encoding/json"
@@ -17,6 +17,7 @@ func init() {
 	viper.SetConfigName("badpod-config")
 	viper.SetConfigType("json")
 	viper.AddConfigPath("./")
+	viper.AddConfigPath("./configs/")
 	viper.AddConfigPath("/etc/config/")
 
 	viper.OnConfigChange(func(e fsnotify.Event) {

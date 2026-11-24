@@ -1,8 +1,8 @@
 package bads
 
 import (
-	base "main/bads/base"
-	config "main/config"
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/config"
 
 	"github.com/rs/zerolog/log"
 )

@@ -1,9 +1,9 @@
 package main
 
 import (
-	bads "main/bads"
-	config "main/config"
-	server "main/server"
+	"github.com/PhilBoutros/badpod/internal/badpod/bads"
+	"github.com/PhilBoutros/badpod/internal/badpod/config"
+	"github.com/PhilBoutros/badpod/internal/badpod/server"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"

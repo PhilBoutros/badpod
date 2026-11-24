@@ -1,9 +1,11 @@
 .git
 .github
 .vscode
-resources
+assets
+configs
+deploy
+plans
+scripts
 *.md
 LICENSE
-build.sh
-badpod.yaml
 image.tar

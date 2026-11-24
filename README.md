@@ -1,8 +1,8 @@
 # BadPod
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="resources/badpod-dark.svg">
-  <img alt="BadPod logo" width="500" src="resources/badpod.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/badpod-dark.svg">
+  <img alt="BadPod logo" width="500" src="assets/badpod.svg">
 </picture>
 
 
@@ -31,11 +31,11 @@ All these behaviors have multiple parameters allowing close control over when, i
 
 _BadPod_ is available on Docker Hub and can be used in K8s yaml files, Helm charts, etc. using the image name/version `pboutros/badpod:1`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for additonal versioning information.  
 
-A very common scenario would be to deploy BadPod as a service in a private Namespace as in [badpod.yaml](badpod.yaml). This yaml creates a Namespace called `badpod-ns`, a Configmap called `badpod-config`, and a Service with three Pods containing _BadPod_. 
+A very common scenario would be to deploy BadPod as a service in a private Namespace as in [badpod.yaml](deploy/badpod/badpod.yaml). This yaml creates a Namespace called `badpod-ns`, a Configmap called `badpod-config`, and a Service with three Pods containing _BadPod_. 
 
 ## Configuration
 
-At startup BadPod looks for a file called `/etc/config/badpod-config.json`. No default file exists and hence no default bad behavior (a feature not a bug). The `badpod-config.json` file can either be mapped into the container using a configmap as [badpod.yaml](badpod.yaml) does (the recommended way) or added in a new layer to create a new image with "hard coded" configuration. 
+At startup BadPod looks for a file called `/etc/config/badpod-config.json`. No default file exists and hence no default bad behavior (a feature not a bug). The `badpod-config.json` file can either be mapped into the container using a configmap as [badpod.yaml](deploy/badpod/badpod.yaml) does (the recommended way) or added in a new layer to create a new image with "hard coded" configuration. 
 
 Here's an example of a valid `badpod-config.json` file.
 
@@ -225,7 +225,7 @@ This Bad consumes a fixed amount of memory
 
 **Notes:**   
 1. As a sanity mechanism, if the target memory value is greater than 10GB this bad will be disabled.  
-2. Using a`memoryUnits` value of "%l" or "%r" requires the Pod's memory request and limit values be passed to the Pod using`BADPOD_MEMORY_REQUEST`and`BADPOD_MEMORY_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). 
+2. Using a`memoryUnits` value of "%l" or "%r" requires the Pod's memory request and limit values be passed to the Pod using`BADPOD_MEMORY_REQUEST`and`BADPOD_MEMORY_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). 
 
 **Example**  
 Once every hour there's a 50% chance BadPod allocates 80% of the memory limit for 10 minutes. 
@@ -257,7 +257,7 @@ This Bad consumes a fixed amount of CPU
 
 **Notes**  
 1. As a sanity mechanism, if the target CPU value is greater than 10 CPUs this bad will be disabled.  
-2. Using a`cpuUnits`value of "%l" or "%r" requires the Pod's CPU request and limit values be passed to the Pod using`BADPOD_CPU_REQUEST`and`BADPOD_CPU_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](badpod.yaml). 
+2. Using a`cpuUnits`value of "%l" or "%r" requires the Pod's CPU request and limit values be passed to the Pod using`BADPOD_CPU_REQUEST`and`BADPOD_CPU_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). 
 
 **Example:**   
 Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours. 
@@ -272,6 +272,24 @@ Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours.
             "cpuUnits": "m"
         }
     }
+
+# Development
+## Repository layout
+```
+cmd/badpod/              BadPod entry point (main package)
+internal/badpod/         BadPod packages: bads, config, server
+build/badpod/Dockerfile  BadPod image (build context is the repo root)
+deploy/badpod/           Kubernetes manifests and examples
+configs/                 Local development configuration
+scripts/                 Build and deploy helpers
+assets/                  Logos and other images
+plans/                   Specs and implementation plans
+```
+Additional images (such as a dashboard) follow the same pattern: `cmd/<app>`, `internal/<app>`, `build/<app>`, `deploy/<app>`.
+
+## Local development
+- Run locally: `go run ./cmd/badpod` from the repo root. BadPod reads `configs/badpod-config.json`.
+- Build and deploy to Minikube: `scripts/badpod-deploy.sh` (or Ctrl+Shift+B in VS Code).
 
 # FAQ
 ## Why did you write this?
