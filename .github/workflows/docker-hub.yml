@@ -13,13 +13,19 @@ on:
 env:
   # Use docker.io for Docker Hub if empty
   REGISTRY: docker.io
-  # github.repository as <account>/<repo>
-  IMAGE_NAME: pboutros/badpod
 
 jobs:
   push_to_registry:
-    name: Build and Push BadPod to Docker Hub
+    name: Build and Push ${{ matrix.image }} to Docker Hub
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: badpod
+            image: pboutros/badpod
+          - app: dashboard
+            image: pboutros/badpod-dashboard
     steps:
       - name: Check out the repo
         uses: actions/checkout@v4
@@ -37,7 +43,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ matrix.image }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -48,7 +54,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: "{{defaultContext}}"
-          file: build/badpod/Dockerfile
+          file: build/${{ matrix.app }}/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

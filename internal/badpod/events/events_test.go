@@ -1,0 +1,87 @@
+package events
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestNewSenderDisabledWithoutURL(t *testing.T) {
+	s := NewSender("  ", PodInfo{Name: "p"})
+	if s != nil {
+		t.Fatalf("expected nil sender for empty URL")
+	}
+	// A nil sender must accept events without panicking.
+	s.Emit(Event{Type: Hello})
+	s.EmitSync(Event{Type: Goodbye}, time.Millisecond)
+}
+
+func TestEmitDoesNotBlockWhenQueueFull(t *testing.T) {
+	s := NewSender("http://127.0.0.1:1", PodInfo{Name: "p"})
+	// No run() goroutine: nothing drains the queue.
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < bufferSize*2; i++ {
+			s.Emit(Event{Type: Heartbeat})
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Emit blocked on a full queue")
+	}
+	if got := len(s.queue); got != bufferSize {
+		t.Fatalf("queue length = %d, want %d", got, bufferSize)
+	}
+}
+
+func TestEventReachesDashboard(t *testing.T) {
+	got := make(chan Event, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != eventsPath {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		var e Event
+		if err := json.NewDecoder(r.Body).Decode(&e); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		got <- e
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	s := NewSender(srv.URL+"/", PodInfo{Name: "badpod-1", Namespace: "ns"})
+	go s.run()
+	s.Emit(Event{Type: BadStarted, Bad: &BadInfo{Name: "highCpu", Kind: "normal"}})
+
+	select {
+	case e := <-got:
+		if e.Type != BadStarted || e.Pod.Name != "badpod-1" || e.Bad == nil || e.Bad.Name != "highCpu" {
+			t.Fatalf("unexpected event: %+v", e)
+		}
+		if e.Time.IsZero() {
+			t.Fatal("event time not set")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("event never reached the dashboard")
+	}
+}
+
+func TestEmitSyncGivesUpAfterTimeout(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	s := NewSender(srv.URL, PodInfo{Name: "p"})
+	start := time.Now()
+	s.EmitSync(Event{Type: Goodbye}, 100*time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("EmitSync took %v, want about 100ms", d)
+	}
+}

@@ -26,7 +26,9 @@ func (rc *runtimeCrash) Verify() bool {
 }
 
 func (rc *runtimeCrash) BeBad() {
-	os.Exit(getConfigInt(rc.Config, "exitCode", 1))
+	code := getConfigInt(rc.Config, "exitCode", 1)
+	rc.EmitCrashing(code)
+	os.Exit(code)
 }
 
 func (rc *runtimeCrash) BeGood() {

@@ -1,8 +1,14 @@
 package main
 
 import (
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
 	"github.com/PhilBoutros/badpod/internal/badpod/bads"
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
 	"github.com/PhilBoutros/badpod/internal/badpod/server"
 
 	"github.com/rs/zerolog"
@@ -15,8 +21,6 @@ const (
 	WARN  = "WARN"
 	ERROR = "ERROR"
 )
-
-var quit = make(chan struct{})
 
 func init() {
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
@@ -44,11 +48,21 @@ func main() {
 
 	log.Info().Msg("Hello, BadPod!")
 
+	// Start dashboard events before the config is read, so they are ready
+	// before any bad can fire.
+	events.Start()
+	events.Emit(events.Event{Type: events.Hello})
+
 	config.ReadConfig()
 
 	go server.ServerHttp()
 	go bads.StartAll()
-	<-quit
 
-	log.Info().Msg("Goodbye, BadPod!")
+	// Kubernetes sends SIGTERM on rollouts, deletions and scale-downs.
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
+	sig := <-quit
+
+	events.EmitSync(events.Event{Type: events.Goodbye}, time.Second)
+	log.Info().Msgf("Goodbye, BadPod! (%s)", sig)
 }

@@ -276,20 +276,28 @@ Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours.
 # Development
 ## Repository layout
 ```
-cmd/badpod/              BadPod entry point (main package)
-internal/badpod/         BadPod packages: bads, config, server
-build/badpod/Dockerfile  BadPod image (build context is the repo root)
-deploy/badpod/           Kubernetes manifests and examples
-configs/                 Local development configuration
-scripts/                 Build and deploy helpers
-assets/                  Logos and other images
-plans/                   Specs and implementation plans
+cmd/badpod/                 BadPod entry point (main package)
+cmd/dashboard/              Dashboard entry point
+internal/badpod/            BadPod packages: bads, config, events, server
+internal/dashboard/         Dashboard packages: hub (SSE), pods, k8s, server
+web/dashboard/              Dashboard frontend (Svelte + Tailwind, embedded in the binary)
+build/<app>/Dockerfile      One image per app (build context is the repo root)
+deploy/<app>/               Kubernetes manifests and examples
+configs/                    Local development configuration
+scripts/                    Build and deploy helpers
+assets/                     Logos and other images
+plans/                      Specs and implementation plans
 ```
-Additional images (such as a dashboard) follow the same pattern: `cmd/<app>`, `internal/<app>`, `build/<app>`, `deploy/<app>`.
+Each app follows the same pattern: `cmd/<app>`, `internal/<app>`, `build/<app>`, `deploy/<app>`.
+
+## Dashboard
+The dashboard (`badpod-dashboard`) shows the Kubernetes version, every BadPod pod (active, stale, crashed or terminated) and a live feed of bad behavior. BadPods send events to it over HTTP when `BADPOD_DASHBOARD_URL` is set, as [badpod.yaml](deploy/badpod/badpod.yaml) does; without it they send nothing. With `minikube tunnel` running, open http://localhost:8090.
 
 ## Local development
-- Run locally: `go run ./cmd/badpod` from the repo root. BadPod reads `configs/badpod-config.json`.
-- Build and deploy to Minikube: `scripts/badpod-deploy.sh` (or Ctrl+Shift+B in VS Code).
+- Build and deploy to Minikube: `scripts/deploy.sh <badpod|dashboard|all>` (Ctrl+Shift+B in VS Code deploys all). Run `minikube tunnel` to reach BadPod on `localhost:8088` and the dashboard on `localhost:8090`.
+- Run BadPod locally: `go run ./cmd/badpod` from the repo root. BadPod reads `configs/badpod-config.json`.
+- Run the dashboard locally: `go run ./cmd/dashboard` (port 8090, or set `DASHBOARD_PORT`). Point a local BadPod at it with `BADPOD_DASHBOARD_URL=http://localhost:8090`.
+- Work on the frontend: `npm ci` then `npm run dev` in `web/dashboard` (needs Node 24) for hot reload against a running dashboard backend. `npm run build` updates the files the Go binary embeds.
 
 # FAQ
 ## Why did you write this?

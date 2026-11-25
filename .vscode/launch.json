@@ -11,6 +11,14 @@
             "mode": "auto",
             "program": "${workspaceFolder}/cmd/badpod",
             "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Run Dashboard",
+            "type": "go",
+            "request": "launch",
+            "mode": "auto",
+            "program": "${workspaceFolder}/cmd/dashboard",
+            "cwd": "${workspaceFolder}"
         }
     ]
 }

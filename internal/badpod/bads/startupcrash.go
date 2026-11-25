@@ -25,7 +25,9 @@ func (sc *startupCrash) Verify() bool {
 }
 
 func (sc *startupCrash) BeBad() {
-	os.Exit(getConfigInt(sc.Config, "exitCode", 1))
+	code := getConfigInt(sc.Config, "exitCode", 1)
+	sc.EmitCrashing(code)
+	os.Exit(code)
 }
 
 func (sc *startupCrash) BeGood() {

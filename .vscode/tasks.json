@@ -1,11 +1,11 @@
 {
-    // Ctrl+Shift+B runs the default build task below.
+    // Ctrl+Shift+B runs the default build task ("Deploy all").
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "BadPod: build & deploy to Minikube",
+            "label": "Deploy all to Minikube",
             "type": "shell",
-            "command": "${workspaceFolder}/scripts/badpod-deploy.sh",
+            "command": "${workspaceFolder}/scripts/deploy.sh all",
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -19,6 +19,50 @@
                 "clear": true
             },
             "problemMatcher": "$go"
+        },
+        {
+            "label": "Deploy BadPod to Minikube",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/deploy.sh badpod",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": "$go"
+        },
+        {
+            "label": "Deploy Dashboard to Minikube",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/deploy.sh dashboard",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": "$go"
+        },
+        {
+            "label": "Dashboard: frontend dev server",
+            "type": "shell",
+            "command": "npm run dev",
+            "options": {
+                "cwd": "${workspaceFolder}/web/dashboard"
+            },
+            "isBackground": true,
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
         }
     ]
 }
