@@ -299,6 +299,14 @@ The dashboard (`badpod-dashboard`) shows the Kubernetes version, every BadPod po
 - Run the dashboard locally: `go run ./cmd/dashboard` (port 8090, or set `DASHBOARD_PORT`). Point a local BadPod at it with `BADPOD_DASHBOARD_URL=http://localhost:8090`.
 - Work on the frontend: `npm ci` then `npm run dev` in `web/dashboard` (needs Node 24) for hot reload against a running dashboard backend. `npm run build` updates the files the Go binary embeds.
 
+## Scanning images
+CI scans every image with [Docker Scout](https://docs.docker.com/scout/) before pushing it, and fails the build if the image has any critical CVEs.
+
+To scan the images deployed in Minikube locally:
+1. Install the Scout CLI plugin into `~/.docker/cli-plugins` (Docker Desktop includes it; Docker Engine in WSL does not). See [scout-cli releases](https://github.com/docker/scout-cli/releases).
+2. Create a read-only Docker Hub personal access token (Account settings → Personal access tokens), then log in once with `docker login -u <username>` and paste the token as the password. The login is saved and reused.
+3. Run `scripts/scout.sh <badpod|dashboard|all>`. Extra arguments go to `docker scout cves`, for example `scripts/scout.sh all --only-severity critical,high`. In VS Code, run the "Scan images with Docker Scout" task.
+
 # FAQ
 ## Why did you write this?
 While working on another project I found the need to get Pods in various states of readiness and liveness, and also consume CPU and memory for the purposes of testing K8s auto-scale. The lack (as far as I could tell) of a simple tool that did this led me to concieve BadPod. 

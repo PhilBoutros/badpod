@@ -1,8 +1,8 @@
 module github.com/PhilBoutros/badpod
 
-go 1.22.0
+go 1.27.0
 
-toolchain go1.22.2
+toolchain go1.27.4
 
 require (
 	github.com/fsnotify/fsnotify v1.7.0
@@ -10,7 +10,7 @@ require (
 	github.com/inhies/go-bytesize v0.0.0-20220417184213-4913239db9cf
 	github.com/rs/zerolog v1.32.0
 	github.com/spf13/viper v1.18.2
-	golang.org/x/sys v0.21.0
+	golang.org/x/sys v0.50.0
 	k8s.io/apimachinery v0.31.3
 )
 
@@ -34,7 +34,7 @@ require (
 	go.uber.org/atomic v1.9.0 // indirect
 	go.uber.org/multierr v1.9.0 // indirect
 	golang.org/x/exp v0.0.0-20230905200255-921286631fa9 // indirect
-	golang.org/x/text v0.16.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect

@@ -1,4 +1,4 @@
-FROM golang:1.22 AS go-build
+FROM golang:1.27 AS go-build
 
 WORKDIR /app
 
@@ -10,10 +10,10 @@ RUN go mod download
 COPY . ./
 
 # Build
-RUN CGO_ENABLED=1 GOOS=linux go build -o badpod ./cmd/badpod
+RUN CGO_ENABLED=0 GOOS=linux go build -o badpod ./cmd/badpod
 RUN go test -v ./...
 
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=go-build /app/badpod ./badpod
 

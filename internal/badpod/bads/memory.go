@@ -1,10 +1,5 @@
 package bads
 
-/*
-#include <stdlib.h>
-*/
-import "C"
-
 import (
 	"errors"
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"

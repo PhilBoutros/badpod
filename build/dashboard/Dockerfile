@@ -9,7 +9,7 @@ RUN npm ci
 COPY web/dashboard/ ./
 RUN npm run check && npm run build
 
-FROM golang:1.22 AS go-build
+FROM golang:1.27 AS go-build
 
 WORKDIR /app
 

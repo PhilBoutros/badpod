@@ -51,6 +51,20 @@
             "problemMatcher": "$go"
         },
         {
+            "label": "Scan images with Docker Scout",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/scout.sh all",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "Dashboard: frontend dev server",
             "type": "shell",
             "command": "npm run dev",

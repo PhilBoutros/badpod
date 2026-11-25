@@ -50,7 +50,30 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-      - name: Build and push Docker image
+      # Build into the local Docker daemon first so Scout can scan the image
+      # before anything is pushed.
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: "{{defaultContext}}"
+          file: build/${{ matrix.app }}/Dockerfile
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      # Fail the job, and skip the push, if the image has any critical CVEs.
+      - name: Scan image with Docker Scout
+        uses: docker/scout-action@v1
+        with:
+          command: cves
+          image: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+          only-severities: critical
+          exit-code: true
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Reuses the layers built above, so this only pushes.
+      - name: Push Docker image
         uses: docker/build-push-action@v5
         with:
           context: "{{defaultContext}}"
