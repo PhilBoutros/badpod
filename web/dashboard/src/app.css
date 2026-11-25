@@ -1,1 +1,4 @@
 @import "tailwindcss";
+
+/* Keep mockup-only classes out of the live dashboard. */
+@source not "./mockup";

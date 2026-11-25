@@ -65,6 +65,21 @@
             "problemMatcher": []
         },
         {
+            "label": "Dashboard: mockup",
+            "detail": "Design mockup with fake data at http://localhost:5173/mockup.html",
+            "type": "shell",
+            "command": "npm run mockup",
+            "options": {
+                "cwd": "${workspaceFolder}/web/dashboard"
+            },
+            "isBackground": true,
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "Dashboard: frontend dev server",
             "type": "shell",
             "command": "npm run dev",

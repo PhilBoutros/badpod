@@ -298,6 +298,7 @@ The dashboard (`badpod-dashboard`) shows the Kubernetes version, every BadPod po
 - Run BadPod locally: `go run ./cmd/badpod` from the repo root. BadPod reads `configs/badpod-config.json`.
 - Run the dashboard locally: `go run ./cmd/dashboard` (port 8090, or set `DASHBOARD_PORT`). Point a local BadPod at it with `BADPOD_DASHBOARD_URL=http://localhost:8090`.
 - Work on the frontend: `npm ci` then `npm run dev` in `web/dashboard` (needs Node 24) for hot reload against a running dashboard backend. `npm run build` updates the files the Go binary embeds.
+- Iterate on the dashboard design: `npm run mockup` in `web/dashboard`, then open `http://localhost:5173/mockup.html`. It uses fake data from `src/mockup/fixtures.ts` and [Skeleton](https://www.skeleton.dev/) components, needs no backend, and hot-reloads on save. It isn't part of the production build.
 
 ## Scanning images
 CI scans every image with [Docker Scout](https://docs.docker.com/scout/) before pushing it, and fails the build if the image has any critical CVEs.
