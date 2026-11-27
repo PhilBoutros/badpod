@@ -10,6 +10,7 @@ import (
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
 	"github.com/PhilBoutros/badpod/internal/badpod/server"
+	"github.com/PhilBoutros/badpod/internal/version"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -46,10 +47,12 @@ func onConfigChange() {
 
 func main() {
 
-	log.Info().Msg("Hello, BadPod!")
+	log.Info().Msgf("Hello, BadPod! (%s)", version.Version)
 
 	// Start dashboard events before the config is read, so they are ready
-	// before any bad can fire.
+	// before any bad can fire. hello and heartbeat events carry the status of
+	// every enabled bad.
+	events.SetBadsProvider(bads.Snapshot)
 	events.Start()
 	events.Emit(events.Event{Type: events.Hello})
 

@@ -21,6 +21,10 @@ spec:
       - image: badpod-dashboard:v1
         imagePullPolicy: IfNotPresent
         name: badpod-dashboard
+        env:
+        # Shown in the dashboard header; a pod can't look up its cluster's name.
+        - name: DASHBOARD_CLUSTER_NAME
+          value: minikube
         ports:
         - name: http
           containerPort: 8090

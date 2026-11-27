@@ -1,17 +1,11 @@
 // Live dashboard state, fed by the server-sent event stream at /api/stream.
 
-import type { BadpodEvent, ClusterInfo, Pod, Snapshot } from './types'
-
-const MAX_EVENTS = 200
-
-export type ConnectionState = 'connecting' | 'connected' | 'reconnecting'
+import type { ClusterInfo, ConnectionState, Pod, Snapshot } from './types'
 
 class Dashboard {
   connection = $state<ConnectionState>('connecting')
   cluster = $state<ClusterInfo>({})
   pods = $state<Pod[]>([])
-  /** Newest first, at most MAX_EVENTS. */
-  events = $state<BadpodEvent[]>([])
 
   #source: EventSource | null = null
 
@@ -28,6 +22,8 @@ class Dashboard {
       this.connection = 'reconnecting'
     }
 
+    // The snapshot comes first on every (re)connect; a pods message follows
+    // every change.
     source.addEventListener('snapshot', (e) => {
       const snap = parse<Snapshot>(e)
       if (!snap) return
@@ -40,16 +36,6 @@ class Dashboard {
       const pods = parse<Pod[]>(e)
       if (pods) this.pods = pods
     })
-
-    source.addEventListener('badpod', (e) => {
-      const ev = parse<BadpodEvent>(e)
-      if (!ev || ev.type === 'heartbeat') return
-      this.events = [ev, ...this.events].slice(0, MAX_EVENTS)
-    })
-  }
-
-  clearEvents() {
-    this.events = []
   }
 }
 

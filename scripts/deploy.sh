@@ -9,6 +9,9 @@ cd "$(dirname "$0")/.."
 
 NAMESPACE=badpod-ns
 
+# Version stamped into both binaries, e.g. v1.0.2-9-g1a2b3c4-dirty.
+VERSION=$(git describe --tags --always --dirty)
+
 # deploy APP IMAGE DEPLOYMENT
 #   build/APP/Dockerfile builds IMAGE; deploy/APP/*.yaml uses IMAGE:v1 as the
 #   placeholder that gets replaced with the unique tag.
@@ -19,8 +22,11 @@ deploy() {
   local tag
   tag="$image:$(git rev-parse --short HEAD)-$(date +%s)"
 
-  echo "==> [$app] Building $tag inside Minikube"
-  minikube image build -t "$tag" -f "build/$app/Dockerfile" .
+  echo "==> [$app] Building $tag ($VERSION) inside Minikube"
+  # Minikube runs containerd, so the build goes through BuildKit's buildctl,
+  # which takes build args as `--opt build-arg:NAME=value`.
+  minikube image build -t "$tag" -f "build/$app/Dockerfile" \
+    --build-opt="opt=build-arg:VERSION=$VERSION" .
 
   # `minikube image build` can exit 0 when the build fails, so confirm the
   # image exists before deploying a tag the cluster can't pull.

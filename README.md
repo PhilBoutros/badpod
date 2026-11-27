@@ -12,7 +12,7 @@ _BadPod_ is a container image that behaves badly on purpose when used in a Kuber
 * Research into how your cluster visualization tools display and report those conditions
 * Research into how your autoscale settings behave under various compute and memory conditions
 * Testing and validation of your K8s cluster's observiability and alerting
-* Testing and validation your K8s cluster's security and altering (asperational)
+* Testing and validation your K8s cluster's security (asperational)
 
 _BadPod_ can generate the following bad behaviors:
 * Crash at startup
@@ -78,10 +78,20 @@ When using the Configmap method, updating the Configmap will update all the norm
     }
 
 ## Generic Bad Behavior Parameters
+Each bad is one of three types, and each type accepts only the parameters it uses:
+
+| Type | Behavior | Parameters |
+|---|---|---|
+| **Timed** | Every _interval_, rolls its _chance_; on a hit it misbehaves for _duration_ (a hit while already misbehaving extends it). | chance, interval, duration, chanceLimit, badLimit, config |
+| **One-Shot** | Every _interval_, rolls its _chance_; on a hit it does one thing, like logging an error or crashing. | chance, interval, chanceLimit, badLimit, config |
+| **Startup** | Rolls its _chance_ once, at startup; on a hit it misbehaves for _duration_. Startup Crash takes no duration. | chance, duration, config |
+
+BadPod checks each bad's parameters when it reads `badpod-config.json`, and again whenever the file changes. If a bad has a parameter its type doesn't use (for example `duration` on `logError`), an invalid value (`"chance": 150`, `"interval": "ten"`), a missing `interval` or `duration` while its chance is above 0, or `config` its bad can't use, that bad is turned off and the problem is logged as an error. The other bads keep running. The dashboard shows the bad as **Misconfigured** with a description of the problem. Fixing the config turns it back on.
+
 ### Chance
 **JSON key:** `chance`  
 **Type:** int from 0 to 100  
-**Description:** The chance (in %) of this bad occuring either at startup for the startup type or on the interval for the normal type. Setting this value to 0 disables the bad. 
+**Description:** The chance (in %) of this bad occuring either at startup for Startup bads or on each interval for Timed and One-Shot bads. Setting this value to 0 disables the bad. 
 
 ### Interval
 **JSON key:** `interval`  
@@ -91,7 +101,7 @@ When using the Configmap method, updating the Configmap will update all the norm
 ### Duration
 **JSON key:** `duration`  
 **Type:** string in Go's Duration [syntax](https://pkg.go.dev/time#ParseDuration).   
-**Description:** The amount of time the bad will continue it's bad behavior once started. Duration is not applicable to all bads.  
+**Description:** The amount of time the bad will continue it's bad behavior once started. Only Timed and Startup bads (except Startup Crash) take a duration.  
 
 ### Chance Limit
 **JSON key:** `chanceLimit`  
@@ -153,7 +163,7 @@ There is a 50% chance that 5 minutes after startup the liveness endpoint will re
 ## Crash on startup
 This Bad causes an ungraceful crash at container startup  
 **JSON key:** `startupCrash`  
-**Type:** Startup  
+**Type:** Startup (one-shot)  
 **Parameters:** chance, config  
 **Extra Config:**  
 `exitCode` an integer exit code  
@@ -161,8 +171,8 @@ This Bad causes an ungraceful crash at container startup
 ## Crash at runtime
 This Bad causes an ungraceful crash during normal container operation  
 **JSON key:** `runtimeCrash`  
-**Type:** Normal  
-**Parameters:** chance, interval, chanceLimit, config  
+**Type:** One-Shot  
+**Parameters:** chance, interval, chanceLimit, badLimit, config  
 **Extra Config:**  
 `exitCode` an integer exit code  
 
@@ -178,7 +188,7 @@ The readiness endpoint is `/probe/ready`
 ## Become not ready
 This Bad causes the readiness endpoint to return 404  
 **JSON key:** `notReady`  
-**Type:** Normal  
+**Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit  
 **Notes:**  
 The readiness endpoint is `/probe/ready`
@@ -195,7 +205,7 @@ The liveness endpoint is `/probe/live`
 ## Become not live
 This Bad causes the liveness endpoint to return 404  
 **JSON key:** `notLive`  
-**Type:** Normal  
+**Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit  
 **Notes:**  
 The liveness endpoint is `/probe/live`
@@ -203,8 +213,8 @@ The liveness endpoint is `/probe/live`
 ## Log error
 This Bad causes an JSON formatted error to be logged to the console  
 **JSON key:** `logError`  
-**Type:** Normal  
-**Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
+**Type:** One-Shot  
+**Parameters:** chance, interval, chanceLimit, badLimit, config  
 **Extra Config:**  
 `message`  
 &nbsp;a string to return as the message value of the JSON log 
@@ -212,7 +222,7 @@ This Bad causes an JSON formatted error to be logged to the console
 ## Consume memory
 This Bad consumes a fixed amount of memory  
 **JSON key:** `highMemory`  
-**Type:** Normal  
+**Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
 `memory`  
@@ -243,7 +253,7 @@ Once every hour there's a 50% chance BadPod allocates 80% of the memory limit fo
 ## Consume CPU
 This Bad consumes a fixed amount of CPU  
 **JSON key:** `highCpu`  
-**Type:** Normal  
+**Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:**  
 `cpu`  
@@ -291,14 +301,17 @@ plans/                      Specs and implementation plans
 Each app follows the same pattern: `cmd/<app>`, `internal/<app>`, `build/<app>`, `deploy/<app>`.
 
 ## Dashboard
-The dashboard (`badpod-dashboard`) shows the Kubernetes version, every BadPod pod (active, stale, crashed or terminated) and a live feed of bad behavior. BadPods send events to it over HTTP when `BADPOD_DASHBOARD_URL` is set, as [badpod.yaml](deploy/badpod/badpod.yaml) does; without it they send nothing. With `minikube tunnel` running, open http://localhost:8090.
+The dashboard (`badpod-dashboard`) shows the cluster (Kubernetes version, cluster name, node count, namespace), the BadPod and dashboard versions, and one panel per BadPod pod (active, stale, crashed or terminated). Each pod panel has a card for every enabled bad, with its state (bad now, waiting or done), chance, interval, duration, config, counters and when it last fired. BadPods send events to it over HTTP when `BADPOD_DASHBOARD_URL` is set, as [badpod.yaml](deploy/badpod/badpod.yaml) does; without it they send nothing. Every heartbeat (every 10s, or every second while counters change) carries the status of all enabled bads, so a dashboard that starts or restarts late catches up within seconds. With `minikube tunnel` running, open http://localhost:8090.
+
+Both binaries are stamped with a version at build time: `scripts/deploy.sh` and CI pass `git describe --tags --always` (for example `v1.0.2-9-g1a2b3c4-dirty`) as the `VERSION` build arg. `go run` shows `dev`. The cluster name comes from `DASHBOARD_CLUSTER_NAME` in [dashboard.yaml](deploy/dashboard/dashboard.yaml); the node count is the number of distinct nodes the BadPods report, since the dashboard has no RBAC to list nodes.
 
 ## Local development
 - Build and deploy to Minikube: `scripts/deploy.sh <badpod|dashboard|all>` (Ctrl+Shift+B in VS Code deploys all). Run `minikube tunnel` to reach BadPod on `localhost:8088` and the dashboard on `localhost:8090`.
+- Faster crash recovery for demos: `scripts/fast-restarts.sh [2s]` caps how long Minikube waits before restarting a crashed container (normally 10s, 20s, 40s ... up to 5 minutes). Run it again after `minikube start`, which resets it; `--reset` restores the default.
 - Run BadPod locally: `go run ./cmd/badpod` from the repo root. BadPod reads `configs/badpod-config.json`.
 - Run the dashboard locally: `go run ./cmd/dashboard` (port 8090, or set `DASHBOARD_PORT`). Point a local BadPod at it with `BADPOD_DASHBOARD_URL=http://localhost:8090`.
 - Work on the frontend: `npm ci` then `npm run dev` in `web/dashboard` (needs Node 24) for hot reload against a running dashboard backend. `npm run build` updates the files the Go binary embeds.
-- Iterate on the dashboard design: `npm run mockup` in `web/dashboard`, then open `http://localhost:5173/mockup.html`. It uses fake data from `src/mockup/fixtures.ts` and [Skeleton](https://www.skeleton.dev/) components, needs no backend, and hot-reloads on save. It isn't part of the production build.
+- Iterate on the dashboard design: `npm run mockup` in `web/dashboard`, then open `http://localhost:5173/mockup.html`. It renders the real dashboard components (`src/lib/components`, built with [Skeleton](https://www.skeleton.dev/)) with fake data from `src/mockup/fixtures.ts`, needs no backend, and hot-reloads on save. Design changes made there apply to the real dashboard. It isn't part of the production build.
 
 ## Scanning images
 CI scans every image with [Docker Scout](https://docs.docker.com/scout/) before pushing it, and fails the build if the image has any critical CVEs.

@@ -55,7 +55,7 @@ func TestEventReachesDashboard(t *testing.T) {
 
 	s := NewSender(srv.URL+"/", PodInfo{Name: "badpod-1", Namespace: "ns"})
 	go s.run()
-	s.Emit(Event{Type: BadStarted, Bad: &BadInfo{Name: "highCpu", Kind: "normal"}})
+	s.Emit(Event{Type: BadStarted, Bad: &BadInfo{Name: "highCpu", Kind: "timed"}})
 
 	select {
 	case e := <-got:
@@ -83,5 +83,40 @@ func TestEmitSyncGivesUpAfterTimeout(t *testing.T) {
 	s.EmitSync(Event{Type: Goodbye}, 100*time.Millisecond)
 	if d := time.Since(start); d > time.Second {
 		t.Fatalf("EmitSync took %v, want about 100ms", d)
+	}
+}
+
+func TestHelloAndHeartbeatCarryBads(t *testing.T) {
+	SetBadsProvider(func() []BadInfo { return []BadInfo{{Name: "highCpu", State: StateBad}} })
+	defer SetBadsProvider(nil)
+
+	s := NewSender("http://127.0.0.1:1", PodInfo{Name: "p", Version: "v1"})
+	for _, typ := range []string{Hello, Heartbeat} {
+		e := s.stamp(Event{Type: typ})
+		if e.Bads == nil || len(*e.Bads) != 1 || (*e.Bads)[0].Name != "highCpu" {
+			t.Fatalf("%s: bads = %v, want the snapshot", typ, e.Bads)
+		}
+		if e.Pod.Version != "v1" {
+			t.Fatalf("%s: pod version = %q", typ, e.Pod.Version)
+		}
+	}
+	if e := s.stamp(Event{Type: BadStarted}); e.Bads != nil {
+		t.Fatalf("bad.started should not carry the snapshot, got %v", *e.Bads)
+	}
+}
+
+func TestHeartbeatGoesEarlyAfterChange(t *testing.T) {
+	s := NewSender("http://127.0.0.1:1", PodInfo{Name: "p"})
+	changed.Store(false)
+	go s.heartbeat(10*time.Millisecond, time.Hour)
+
+	time.Sleep(50 * time.Millisecond)
+	if n := len(s.queue); n != 0 {
+		t.Fatalf("heartbeats without a change = %d, want 0", n)
+	}
+	MarkChanged()
+	time.Sleep(50 * time.Millisecond)
+	if n := len(s.queue); n != 1 {
+		t.Fatalf("heartbeats after one change = %d, want 1", n)
 	}
 }

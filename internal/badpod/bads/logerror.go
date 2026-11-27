@@ -7,28 +7,25 @@ import (
 )
 
 type logError struct {
-	base.NormalBad
+	base.OneShotBad
 }
 
 func init() {
 
 	le := logError{
-		NormalBad: base.NewNormalBad("logError", "Log Error"),
+		OneShotBad: base.NewOneShotBad("logError", "Log Error"),
 	}
 	addBad(&le)
 }
 
 func (le *logError) Go() {
-	le.NormalBad.Go(le)
+	le.OneShotBad.Go(le)
 }
 
-func (le *logError) Verify() bool {
-	return true
+func (le *logError) Verify() error {
+	return nil
 }
 
 func (le *logError) BeBad() {
 	log.Error().Int("errorCount", le.BadCount).Msg(getConfigString(le.Config, "message", "This is BadPod's default error message"))
-}
-
-func (le *logError) BeGood() {
 }

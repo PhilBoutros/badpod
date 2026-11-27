@@ -11,7 +11,10 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/PhilBoutros/badpod/internal/version"
 
 	"github.com/rs/zerolog/log"
 )
@@ -25,6 +28,7 @@ const (
 	BadStarted  = "bad.started"
 	BadExtended = "bad.extended"
 	BadStopped  = "bad.stopped"
+	BadFired    = "bad.fired" // a one-shot bad did its thing
 )
 
 const (
@@ -34,17 +38,40 @@ const (
 	EnvNodeName     = "BADPOD_NODE_NAME"
 	EnvPodIP        = "BADPOD_POD_IP"
 
-	eventsPath        = "/api/events"
-	bufferSize        = 256
-	sendTimeout       = 2 * time.Second
-	heartbeatInterval = 10 * time.Second
+	eventsPath  = "/api/events"
+	bufferSize  = 256
+	sendTimeout = 2 * time.Second
+
+	// A heartbeat goes out every heartbeatInterval, or every
+	// heartbeatMinInterval while bad status keeps changing (see MarkChanged).
+	heartbeatInterval    = 10 * time.Second
+	heartbeatMinInterval = 1 * time.Second
+)
+
+// Bad states.
+const (
+	StateBad  = "bad"  // misbehaving now
+	StateIdle = "idle" // enabled, waiting for its chance
+	StateDone = "done" // hit a limit, or a startup bad that has finished
+	// StateMisconfigured: the bad's config was rejected (see ConfigError), so
+	// it is disabled.
+	StateMisconfigured = "misconfigured"
+)
+
+// Bad kinds.
+const (
+	KindTimed   = "timed"   // bad for a duration, on an interval
+	KindOneShot = "oneshot" // does one thing, on an interval
+	KindStartup = "startup" // rolls its chance once, at startup
 )
 
 type PodInfo struct {
-	Name      string `json:"name"`
-	Namespace string `json:"namespace,omitempty"`
-	Node      string `json:"node,omitempty"`
-	IP        string `json:"ip,omitempty"`
+	Name      string    `json:"name"`
+	Namespace string    `json:"namespace,omitempty"`
+	Node      string    `json:"node,omitempty"`
+	IP        string    `json:"ip,omitempty"`
+	Version   string    `json:"version,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitzero"` // BadPod process start
 }
 
 type BadInfo struct {
@@ -58,6 +85,18 @@ type BadInfo struct {
 	BadLimit    int    `json:"badLimit"`
 	ChanceCount int    `json:"chanceCount"`
 	ChanceLimit int    `json:"chanceLimit"`
+
+	State       string         `json:"state,omitempty"` // StateBad, StateIdle, StateDone or StateMisconfigured
+	ConfigError string         `json:"configError,omitempty"`
+	Config      map[string]any `json:"config,omitempty"`
+	LastStarted *time.Time     `json:"lastStarted,omitempty"`
+	LastStopped *time.Time     `json:"lastStopped,omitempty"`
+
+	// NextChance is when a waiting bad next rolls its chance. BadUntil is
+	// when a bad that is misbehaving stops; a hit while it is already bad
+	// moves it later.
+	NextChance *time.Time `json:"nextChance,omitempty"`
+	BadUntil   *time.Time `json:"badUntil,omitempty"`
 }
 
 type Event struct {
@@ -66,6 +105,10 @@ type Event struct {
 	Pod      PodInfo   `json:"pod"`
 	Bad      *BadInfo  `json:"bad,omitempty"`
 	ExitCode *int      `json:"exitCode,omitempty"`
+
+	// Bads is every enabled bad, sent with hello and heartbeat. nil means
+	// "not included"; an empty list means no bads are enabled.
+	Bads *[]BadInfo `json:"bads,omitempty"`
 }
 
 // Sender posts events to one dashboard URL.
@@ -79,7 +122,24 @@ type Sender struct {
 var (
 	defaultMu     sync.RWMutex
 	defaultSender *Sender
+	badsProvider  func() []BadInfo
+
+	// changed is set when any bad's status changes, so the next heartbeat
+	// goes out early.
+	changed atomic.Bool
 )
+
+// SetBadsProvider registers the function that lists every enabled bad. Its
+// result is attached to hello and heartbeat events. Call it before Start.
+func SetBadsProvider(f func() []BadInfo) {
+	defaultMu.Lock()
+	badsProvider = f
+	defaultMu.Unlock()
+}
+
+// MarkChanged tells the sender that a bad's status changed, so a heartbeat
+// carrying the new status is sent within heartbeatMinInterval.
+func MarkChanged() { changed.Store(true) }
 
 // NewSender returns a Sender posting to baseURL, or nil when baseURL is empty.
 func NewSender(baseURL string, pod PodInfo) *Sender {
@@ -104,6 +164,8 @@ func Start() {
 		Namespace: os.Getenv(EnvNamespace),
 		Node:      os.Getenv(EnvNodeName),
 		IP:        os.Getenv(EnvPodIP),
+		Version:   version.Version,
+		StartedAt: time.Now().UTC(),
 	}
 	if pod.Name == "" {
 		pod.Name, _ = os.Hostname()
@@ -120,7 +182,7 @@ func Start() {
 	defaultMu.Unlock()
 
 	go s.run()
-	go s.heartbeat(heartbeatInterval)
+	go s.heartbeat(heartbeatMinInterval, heartbeatInterval)
 	log.Info().Msgf("Sending dashboard events to %s", s.url)
 }
 
@@ -165,6 +227,15 @@ func (s *Sender) stamp(e Event) Event {
 		e.Time = time.Now().UTC()
 	}
 	e.Pod = s.pod
+	if e.Type == Hello || e.Type == Heartbeat {
+		defaultMu.RLock()
+		provider := badsProvider
+		defaultMu.RUnlock()
+		if provider != nil {
+			bads := provider()
+			e.Bads = &bads
+		}
+	}
 	return e
 }
 
@@ -174,11 +245,17 @@ func (s *Sender) run() {
 	}
 }
 
-func (s *Sender) heartbeat(every time.Duration) {
-	t := time.NewTicker(every)
+// heartbeat sends a heartbeat every max, or after min when a bad's status
+// changed since the last one.
+func (s *Sender) heartbeat(min, max time.Duration) {
+	t := time.NewTicker(min)
 	defer t.Stop()
-	for range t.C {
-		s.Emit(Event{Type: Heartbeat})
+	last := time.Now()
+	for now := range t.C {
+		if changed.Swap(false) || now.Sub(last) >= max {
+			s.Emit(Event{Type: Heartbeat})
+			last = now
+		}
 	}
 }
 

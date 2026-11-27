@@ -9,8 +9,11 @@ RUN go mod download
 # Copy backend code
 COPY . ./
 
-# Build
-RUN CGO_ENABLED=0 GOOS=linux go build -o badpod ./cmd/badpod
+# Build, stamping the version (scripts/deploy.sh and CI pass git describe)
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -ldflags "-X github.com/PhilBoutros/badpod/internal/version.Version=${VERSION}" \
+    -o badpod ./cmd/badpod
 RUN go test -v ./...
 
 FROM gcr.io/distroless/static-debian12:nonroot

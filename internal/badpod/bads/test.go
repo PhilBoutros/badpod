@@ -5,23 +5,23 @@ import (
 )
 
 type testBad struct {
-	base.NormalBad
+	base.TimedBad
 }
 
 func init() {
 	tb := testBad{
-		NormalBad: base.NewNormalBad("testBad", "Test Bad"),
+		TimedBad: base.NewTimedBad("testBad", "Test Bad"),
 	}
 	addBad(&tb)
 
 }
 
 func (tb *testBad) Go() {
-	tb.NormalBad.Go(tb)
+	tb.TimedBad.Go(tb)
 }
 
-func (tb *testBad) Verify() bool {
-	return true
+func (tb *testBad) Verify() error {
+	return nil
 }
 
 func (tb *testBad) BeBad() {

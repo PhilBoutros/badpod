@@ -8,7 +8,7 @@ import (
 )
 
 type highCpu struct {
-	base.NormalBad
+	base.TimedBad
 	request          int
 	limit            int
 	stopCh           chan int
@@ -29,17 +29,17 @@ const STEP = 1 * time.Millisecond
 
 func init() {
 	hc := highCpu{
-		NormalBad: base.NewNormalBad("highCpu", "High CPU"),
+		TimedBad: base.NewTimedBad("highCpu", "High CPU"),
 	}
 	addBad(&hc)
 
 }
 
 func (hc *highCpu) Go() {
-	hc.NormalBad.Go(hc)
+	hc.TimedBad.Go(hc)
 }
 
-func (hc *highCpu) Verify() bool {
+func (hc *highCpu) Verify() error {
 
 	req, err := getEnvInt(BADPOD_CPU_REQUEST)
 
@@ -61,8 +61,7 @@ func (hc *highCpu) Verify() bool {
 
 	target := getConfigNumber(hc.Config, "cpu", -1)
 	if target == -1 {
-		hc.LogWarn("the 'cpu' parameter must be set, bad disabled")
-		return false
+		return errors.New(`the "cpu" config value must be set`)
 	}
 
 	targetUnits := getConfigString(hc.Config, "cpuUnits", "c")
@@ -70,14 +69,13 @@ func (hc *highCpu) Verify() bool {
 	millicores, err := getMillicores(target, targetUnits, req, lim)
 
 	if err != nil {
-		hc.LogWarn("%s", err)
-		return false
+		return err
 	}
 
 	hc.targetMillicores = millicores
 	hc.request = req
 	hc.limit = lim
-	return true
+	return nil
 }
 
 func (hc *highCpu) BeBad() {
@@ -278,20 +276,20 @@ func getMillicores(target float64, targetUnits string, request int, limit int) (
 		millicores = int(target)
 	case CpuRequestUnits:
 		if request == -1 {
-			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Request' value is not available, bad disabled")
+			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Request' value is not available")
 		}
 		millicores = request * int(target) / 100
 	case CpuLimitUnits:
 		if limit == -1 {
-			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Limit' value is not available, bad disabled")
+			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Limit' value is not available")
 		}
 		millicores = limit * int(target) / 100
 	default:
-		return 0, errors.New("invalid value of 'cpuUnits' parameter, bad disabled")
+		return 0, errors.New("invalid value of 'cpuUnits' parameter")
 	}
 
 	if millicores < 1 || millicores > 10000 {
-		return 0, errors.New("CPU value must be between 1 and 10000 millicores, bad disabled")
+		return 0, errors.New("CPU value must be between 1 and 10000 millicores")
 	}
 
 	return millicores, nil

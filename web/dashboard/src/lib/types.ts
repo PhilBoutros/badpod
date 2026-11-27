@@ -1,47 +1,42 @@
 // Shapes of the dashboard API. These mirror the Go types in
 // internal/badpod/events, internal/dashboard/pods and internal/dashboard/server.
 
-export type EventType =
-  | 'hello'
-  | 'heartbeat'
-  | 'goodbye'
-  | 'crashing'
-  | 'bad.started'
-  | 'bad.extended'
-  | 'bad.stopped'
-
 export type PodStatus = 'active' | 'stale' | 'crashed' | 'terminated'
 
-export interface PodInfo {
-  name: string
-  namespace?: string
-  node?: string
-  ip?: string
-}
+/**
+ * bad: misbehaving now · idle: enabled, waiting for its chance · done: hit a
+ * limit or finished · misconfigured: its settings were rejected (see
+ * configError), so it is off.
+ */
+export type BadState = 'bad' | 'idle' | 'done' | 'misconfigured'
 
+/** timed: bad for a duration · oneshot: does one thing per hit · startup: rolls once at startup. */
+export type BadKind = 'timed' | 'oneshot' | 'startup'
+
+/** One enabled bad on one pod. */
 export interface BadInfo {
   name: string
   displayName: string
-  kind: 'normal' | 'startup'
+  kind: BadKind
   chance: number
+  /** Go duration string, e.g. "10s" or "30h0m0s". Only sent for kinds that use it. */
   interval?: string
   duration?: string
   badCount: number
   badLimit: number
   chanceCount: number
   chanceLimit: number
-}
-
-/** A BadPod event as the dashboard re-broadcasts it (SSE event "badpod"). */
-export interface BadpodEvent {
-  type: EventType
-  time: string
-  pod: PodInfo
-  bad?: BadInfo
-  exitCode?: number
-  seq: number
-  receivedAt: string
-  podStatus: PodStatus
+  state: BadState
+  /** Why the settings were rejected, when state is "misconfigured". */
+  configError?: string
+  /** The bad's config. BadPod sends keys lower-case (viper), e.g. "exitcode". */
+  config?: Record<string, string | number | boolean>
+  lastStarted?: string
+  lastStopped?: string
+  /** When a waiting bad next rolls its chance. */
+  nextChance?: string
+  /** When a bad that is misbehaving stops. A hit while bad moves it later. */
+  badUntil?: string
 }
 
 export interface Pod {
@@ -49,16 +44,27 @@ export interface Pod {
   namespace?: string
   node?: string
   ip?: string
+  /** BadPod version, e.g. "v1.0.2-9-g1a2b3c4". */
+  version?: string
+  /** When the BadPod container started. */
+  startedAt?: string
   status: PodStatus
   firstSeen: string
   lastSeen: string
   restarts: number
   exitCode?: number
-  activeBads: BadInfo[]
+  /** Every enabled bad, sorted by name. */
+  bads: BadInfo[]
 }
 
 export interface ClusterInfo {
   kubernetesVersion?: string
+  clusterName?: string
+  namespace?: string
+  /** Distinct nodes the BadPods run on. */
+  nodes?: number
+  dashboardVersion?: string
+  /** Why the Kubernetes version is missing. */
   error?: string
 }
 
@@ -67,3 +73,5 @@ export interface Snapshot {
   cluster: ClusterInfo
   pods: Pod[]
 }
+
+export type ConnectionState = 'connecting' | 'connected' | 'reconnecting'

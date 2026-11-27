@@ -32,15 +32,18 @@
             "interval": "10s",
             "duration": "5s",
             "config": {
-                "value": 40,
-                "units": ""
+                "memory": 40,
+                "memoryUnits": "MB"
             }
         },
         "highCpu": {
             "chance": 0,
             "interval": "120s",
             "duration": "30s",
-            "percentOfTotal": 90
+            "config": {
+                "cpu": 500,
+                "cpuUnits": "M"
+            }
         },
         "delayReady": {
             "chance": 10,

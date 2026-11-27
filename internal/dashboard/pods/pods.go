@@ -1,8 +1,10 @@
-// Package pods tracks which BadPod containers are alive, from the events they
-// send: hello, heartbeat, goodbye, crashing and bad.*.
+// Package pods tracks which BadPod containers are alive, and the status of
+// their enabled bads, from the events they send: hello, heartbeat, goodbye,
+// crashing and bad.*.
 package pods
 
 import (
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -29,20 +31,25 @@ const (
 
 // Pod is one BadPod pod as the dashboard sees it.
 type Pod struct {
-	Name       string           `json:"name"`
-	Namespace  string           `json:"namespace,omitempty"`
-	Node       string           `json:"node,omitempty"`
-	IP         string           `json:"ip,omitempty"`
-	Status     Status           `json:"status"`
-	FirstSeen  time.Time        `json:"firstSeen"`
-	LastSeen   time.Time        `json:"lastSeen"`
-	Restarts   int              `json:"restarts"`
-	ExitCode   *int             `json:"exitCode,omitempty"`
-	ActiveBads []events.BadInfo `json:"activeBads"`
+	Name      string    `json:"name"`
+	Namespace string    `json:"namespace,omitempty"`
+	Node      string    `json:"node,omitempty"`
+	IP        string    `json:"ip,omitempty"`
+	Version   string    `json:"version,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitzero"` // container start, as BadPod reports it
+	Status    Status    `json:"status"`
+	FirstSeen time.Time `json:"firstSeen"`
+	LastSeen  time.Time `json:"lastSeen"`
+	Restarts  int       `json:"restarts"`
+	ExitCode  *int      `json:"exitCode,omitempty"`
 
-	helloSeen  bool
-	statusAt   time.Time
-	activeBads map[string]events.BadInfo
+	// Bads is every enabled bad, sorted by name. hello and heartbeat replace
+	// the list; bad.* and crashing update one entry. A crashed, terminated or
+	// stale pod keeps its last known bads.
+	Bads []events.BadInfo `json:"bads"`
+
+	helloSeen bool
+	statusAt  time.Time
 }
 
 // Registry holds every known pod. It is safe for concurrent use.
@@ -72,7 +79,7 @@ func (r *Registry) Record(e events.Event) Status {
 	now := r.now()
 	p, ok := r.pods[e.Pod.Name]
 	if !ok {
-		p = &Pod{Name: e.Pod.Name, FirstSeen: now, activeBads: map[string]events.BadInfo{}}
+		p = &Pod{Name: e.Pod.Name, FirstSeen: now, Bads: []events.BadInfo{}}
 		p.setStatus(Active, now)
 		r.pods[e.Pod.Name] = p
 	}
@@ -86,6 +93,12 @@ func (r *Registry) Record(e events.Event) Status {
 	if e.Pod.IP != "" {
 		p.IP = e.Pod.IP
 	}
+	if e.Pod.Version != "" {
+		p.Version = e.Pod.Version
+	}
+	if !e.Pod.StartedAt.IsZero() {
+		p.StartedAt = e.Pod.StartedAt
+	}
 
 	// Events can arrive out of order around a crash or shutdown, so only
 	// hello brings a crashed or terminated pod back to life.
@@ -97,34 +110,27 @@ func (r *Registry) Record(e events.Event) Status {
 			p.Restarts++
 		}
 		p.helloSeen = true
-		p.clearBads()
+		p.setBads(e.Bads)
 		p.setStatus(Active, now)
 	case events.Goodbye:
-		p.clearBads()
 		p.setStatus(Terminated, now)
 	case events.Crashing:
-		p.clearBads()
+		p.updateBad(e.Bad)
 		if e.ExitCode != nil {
 			code := *e.ExitCode
 			p.ExitCode = &code
 		}
 		p.setStatus(Crashed, now)
-	case events.BadStarted, events.BadExtended:
+	case events.BadStarted, events.BadExtended, events.BadStopped, events.BadFired:
 		if !ended {
-			if e.Bad != nil {
-				p.activeBads[e.Bad.Name] = *e.Bad
-			}
-			p.setStatus(Active, now)
-		}
-	case events.BadStopped:
-		if e.Bad != nil {
-			delete(p.activeBads, e.Bad.Name)
-		}
-		if !ended {
+			p.updateBad(e.Bad)
 			p.setStatus(Active, now)
 		}
 	default: // heartbeat and anything unknown
 		if !ended {
+			if e.Bads != nil {
+				p.setBads(e.Bads)
+			}
 			p.setStatus(Active, now)
 		}
 	}
@@ -145,7 +151,6 @@ func (r *Registry) Sweep() bool {
 		switch p.Status {
 		case Active:
 			if quiet >= StaleAfter {
-				p.clearBads()
 				p.setStatus(Stale, now)
 				changed = true
 			}
@@ -177,12 +182,7 @@ func (r *Registry) List() []Pod {
 	out := make([]Pod, 0, len(r.pods))
 	for _, p := range r.pods {
 		c := *p
-		c.ActiveBads = make([]events.BadInfo, 0, len(p.activeBads))
-		for _, b := range p.activeBads {
-			c.ActiveBads = append(c.ActiveBads, b)
-		}
-		sort.Slice(c.ActiveBads, func(i, j int) bool { return c.ActiveBads[i].Name < c.ActiveBads[j].Name })
-		c.activeBads = nil
+		c.Bads = append([]events.BadInfo{}, p.Bads...)
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -196,6 +196,25 @@ func (p *Pod) setStatus(s Status, now time.Time) {
 	}
 }
 
-func (p *Pod) clearBads() {
-	p.activeBads = map[string]events.BadInfo{}
+// setBads replaces the bad list with a snapshot. nil clears it.
+func (p *Pod) setBads(snapshot *[]events.BadInfo) {
+	if snapshot == nil {
+		p.Bads = []events.BadInfo{}
+		return
+	}
+	p.Bads = append([]events.BadInfo{}, (*snapshot)...)
+	sort.Slice(p.Bads, func(i, j int) bool { return p.Bads[i].Name < p.Bads[j].Name })
+}
+
+// updateBad replaces one bad in the list, or adds it, keeping the list sorted.
+func (p *Pod) updateBad(b *events.BadInfo) {
+	if b == nil {
+		return
+	}
+	i := sort.Search(len(p.Bads), func(i int) bool { return p.Bads[i].Name >= b.Name })
+	if i < len(p.Bads) && p.Bads[i].Name == b.Name {
+		p.Bads[i] = *b
+		return
+	}
+	p.Bads = slices.Insert(p.Bads, i, *b)
 }

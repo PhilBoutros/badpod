@@ -1,12 +1,13 @@
 <script lang="ts">
-  import type { MockPod } from '../fixtures'
   import { podStatusClass, since } from '../format'
+  import type { Pod } from '../types'
   import BadCard from './BadCard.svelte'
 
-  let { pod, now }: { pod: MockPod; now: number } = $props()
+  let { pod, now }: { pod: Pod; now: number } = $props()
 
   const gone = $derived(pod.status === 'terminated' || pod.status === 'stale')
   const badNow = $derived(pod.bads.filter((b) => b.state === 'bad').length)
+  const misconfigured = $derived(pod.bads.filter((b) => b.state === 'misconfigured').length)
 </script>
 
 <!-- One BadPod pod and its enabled bads. -->
@@ -19,6 +20,9 @@
     {#if badNow}
       <span class="badge preset-tonal-error">{badNow} bad now</span>
     {/if}
+    {#if misconfigured}
+      <span class="badge preset-filled-warning-500">{misconfigured} misconfigured</span>
+    {/if}
     <span class="text-surface-600-400 ml-auto text-sm">
       Restarts <strong class="text-surface-950-50">{pod.restarts}</strong>
       · Last seen <strong class="text-surface-950-50">{since(pod.lastSeen, now)}</strong> ago
@@ -26,10 +30,10 @@
   </header>
 
   <p class="text-surface-600-400 mt-1 flex flex-wrap gap-x-3 text-sm">
-    <span>Node <span class="text-surface-950-50">{pod.node}</span></span>
-    <span>IP <span class="text-surface-950-50 font-mono">{pod.ip}</span></span>
+    <span>Node <span class="text-surface-950-50">{pod.node ?? '—'}</span></span>
+    <span>IP <span class="text-surface-950-50 font-mono">{pod.ip ?? '—'}</span></span>
     <span>Up <span class="text-surface-950-50">{since(pod.startedAt, now)}</span></span>
-    <span>BadPod <span class="text-surface-950-50">{pod.badpodVersion}</span></span>
+    <span>BadPod <span class="text-surface-950-50">{pod.version ?? '—'}</span></span>
   </p>
 
   <hr class="hr my-4" />

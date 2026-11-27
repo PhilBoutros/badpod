@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"path"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
 	"github.com/PhilBoutros/badpod/internal/dashboard/hub"
 	"github.com/PhilBoutros/badpod/internal/dashboard/pods"
+	"github.com/PhilBoutros/badpod/internal/version"
 
 	"github.com/gorilla/mux"
 	"github.com/rs/zerolog/log"
@@ -25,9 +25,9 @@ const (
 	maxEventBytes = 64 << 10
 	pingInterval  = 15 * time.Second
 
-	// SSE event names.
+	// SSE event names. The snapshot comes first on every stream; a pods
+	// message follows every change.
 	SSESnapshot = "snapshot"
-	SSEBadpod   = "badpod"
 	SSEPods     = "pods"
 )
 
@@ -37,15 +37,13 @@ type VersionFunc func(ctx context.Context) (string, error)
 // ClusterInfo is served at /api/cluster and inside the SSE snapshot.
 type ClusterInfo struct {
 	KubernetesVersion string `json:"kubernetesVersion,omitempty"`
-	Error             string `json:"error,omitempty"`
-}
-
-// EnhancedEvent is a BadPod event with what the dashboard adds to it.
-type EnhancedEvent struct {
-	events.Event
-	Seq        uint64      `json:"seq"`
-	ReceivedAt time.Time   `json:"receivedAt"`
-	PodStatus  pods.Status `json:"podStatus"`
+	ClusterName       string `json:"clusterName,omitempty"`
+	Namespace         string `json:"namespace,omitempty"`
+	// Nodes is the number of distinct nodes the known BadPods run on. The
+	// dashboard has no RBAC to list the cluster's real nodes.
+	Nodes            int    `json:"nodes"`
+	DashboardVersion string `json:"dashboardVersion"`
+	Error            string `json:"error,omitempty"` // why the Kubernetes version is missing
 }
 
 // Snapshot is the first message on every SSE stream.
@@ -56,13 +54,12 @@ type Snapshot struct {
 
 // Server wires the hub, pod list, version lookup and frontend together.
 type Server struct {
-	Hub     *hub.Hub
-	Pods    *pods.Registry
-	Version VersionFunc
-	Web     fs.FS // built frontend; may be empty
-	Now     func() time.Time
-
-	seq atomic.Uint64
+	Hub         *hub.Hub
+	Pods        *pods.Registry
+	Version     VersionFunc
+	ClusterName string // from DASHBOARD_CLUSTER_NAME
+	Namespace   string // the dashboard's own namespace
+	Web         fs.FS  // built frontend; may be empty
 }
 
 // Router returns the dashboard's HTTP routes.
@@ -93,13 +90,6 @@ func (s *Server) PublishPods() {
 	s.publish(SSEPods, s.Pods.List())
 }
 
-func (s *Server) now() time.Time {
-	if s.Now != nil {
-		return s.Now()
-	}
-	return time.Now()
-}
-
 func (s *Server) handleEvent(w http.ResponseWriter, r *http.Request) {
 	var e events.Event
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEventBytes))
@@ -113,15 +103,8 @@ func (s *Server) handleEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status := s.Pods.Record(e)
-	enhanced := EnhancedEvent{
-		Event:      e,
-		Seq:        s.seq.Add(1),
-		ReceivedAt: s.now().UTC(),
-		PodStatus:  status,
-	}
-	log.Debug().Msgf("Event %d: %s from %s", enhanced.Seq, e.Type, e.Pod.Name)
+	log.Debug().Msgf("Event %s from %s (now %s)", e.Type, e.Pod.Name, status)
 
-	s.publish(SSEBadpod, enhanced)
 	s.PublishPods()
 	w.WriteHeader(http.StatusAccepted)
 }
@@ -179,14 +162,34 @@ func (s *Server) handlePods(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cluster(ctx context.Context) ClusterInfo {
+	info := ClusterInfo{
+		ClusterName:      s.ClusterName,
+		Namespace:        s.Namespace,
+		Nodes:            countNodes(s.Pods.List()),
+		DashboardVersion: version.Version,
+	}
 	if s.Version == nil {
-		return ClusterInfo{Error: "no version source"}
+		info.Error = "no version source"
+		return info
 	}
 	v, err := s.Version(ctx)
 	if err != nil {
-		return ClusterInfo{Error: err.Error()}
+		info.Error = err.Error()
+		return info
 	}
-	return ClusterInfo{KubernetesVersion: v}
+	info.KubernetesVersion = v
+	return info
+}
+
+// countNodes returns how many distinct nodes the pods run on.
+func countNodes(list []pods.Pod) int {
+	nodes := map[string]bool{}
+	for _, p := range list {
+		if p.Node != "" {
+			nodes[p.Node] = true
+		}
+	}
+	return len(nodes)
 }
 
 func (s *Server) publish(event string, v any) {

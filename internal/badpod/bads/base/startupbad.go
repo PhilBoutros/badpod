@@ -5,60 +5,150 @@ import (
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
-
-	"github.com/rs/zerolog/log"
 )
 
+// StartupBad rolls its chance once, when the first settings arrive. On a hit
+// it calls BeBad, stays bad for Duration, then calls BeGood; otherwise it
+// calls BeGood straight away.
+//
+// The one-shot variant (NewOneShotStartupBad, used by Startup Crash) has no
+// duration and no BeGood: on a hit it just calls BeBad.
 type StartupBad struct {
 	BaseBad
-	done bool
+	oneShot  bool
+	Duration time.Duration
+
+	done         bool // chance has been rolled
+	triggered    bool // the roll hit
+	currentlyBad bool
+	badUntil     time.Time // zero unless currently bad
+
+	ch chan startupUpdate
+}
+
+type startupUpdate struct {
+	chance   int
+	duration time.Duration
+	config   map[string]interface{}
+	err      error
 }
 
 func NewStartupBad(name string, displayName string) StartupBad {
-	return StartupBad{
-		BaseBad: newBaseBad(name, displayName),
-		done:    false,
+	return StartupBad{BaseBad: newBaseBad(name, displayName, events.KindStartup), ch: make(chan startupUpdate, 1)}
+}
+
+// NewOneShotStartupBad returns a startup bad that takes no duration.
+func NewOneShotStartupBad(name string, displayName string) StartupBad {
+	return StartupBad{BaseBad: newBaseBad(name, displayName, events.KindStartup), oneShot: true, ch: make(chan startupUpdate, 1)}
+}
+
+// Configure reads and checks this bad's settings, then hands them to Go.
+func (b *StartupBad) Configure(key string) {
+	raw := readSettings(key)
+	if b.oneShot {
+		var bh StartupOneShotBehavior
+		var err error
+		if raw != nil {
+			err = decode(raw, &bh, "one-shot Startup", bh.check)
+		}
+		b.ch <- startupUpdate{chance: bh.Chance, config: bh.Config, err: err}
+		return
+	}
+	var bh StartupBehavior
+	var err error
+	if raw != nil {
+		err = decode(raw, &bh, "Startup", bh.check)
+	}
+	b.ch <- startupUpdate{chance: bh.Chance, duration: bh.Duration, config: bh.Config, err: err}
+}
+
+func (b *StartupBad) state() string {
+	switch {
+	case b.currentlyBad:
+		return events.StateBad
+	case b.done:
+		return events.StateDone
+	default:
+		return events.StateIdle
 	}
 }
 
+// refresh records the current status for dashboard snapshots.
+func (b *StartupBad) refresh() events.BadInfo {
+	f := statusFields{state: b.state(), duration: b.Duration, badUntil: b.badUntil}
+	if b.triggered {
+		f.badCount = 1
+	}
+	if b.done {
+		f.chanceCount = 1
+	}
+	return b.updateStatus(f)
+}
+
 func (b *StartupBad) emit(eventType string) {
-	events.Emit(events.Event{Type: eventType, Bad: b.info("startup", 0, 0)})
+	status := b.refresh()
+	events.Emit(events.Event{Type: eventType, Bad: &status})
 }
 
 // EmitCrashing tells the dashboard this bad is about to exit the process.
-func (b *StartupBad) EmitCrashing(exitCode int) {
-	events.EmitSync(events.Event{Type: events.Crashing, Bad: b.info("startup", 1, 1), ExitCode: &exitCode}, crashTimeout)
-}
+func (b *StartupBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exitCode) }
 
-func (b *StartupBad) Go(ba BadActor) {
-	log.Debug().Msgf("Go called")
+// Go runs the bad. ba must also have BeGood unless this is the one-shot
+// variant.
+func (b *StartupBad) Go(ba OneShotActor) {
+	b.LogDebug("Go called")
+	beGood := func() {
+		if g, ok := ba.(TimedActor); ok {
+			g.BeGood()
+		}
+	}
 	durationTimer := time.NewTimer(maxDuration)
+
 	for {
 		select {
-		case b.BadBehavior = <-b.ch:
-			b.LogInfo("got new config from channel: %+v", b.BadBehavior)
-			if !ba.Verify() {
-				b.Chance = 0
+		case u := <-b.ch:
+			b.Chance, b.Duration, b.Config = u.chance, u.duration, u.config
+			b.LogInfo("got new config: chance %d, duration %s, config %v", u.chance, u.duration, u.config)
+			b.setConfigError(u.err)
+			b.verify(ba)
+			if b.configError != "" && b.currentlyBad {
+				b.currentlyBad, b.badUntil = false, time.Time{}
+				durationTimer.Reset(maxDuration)
+				b.markStopped()
+				beGood()
 			}
-			if !b.done {
-				if rand.Intn(100) < b.Chance {
-					b.emit(events.BadStarted)
-					ba.BeBad()
-					if !durationTimer.Stop() {
-						<-durationTimer.C
-					}
 
-					durationTimer.Reset(b.Duration)
-				} else {
-					ba.BeGood()
-				}
+			// Roll once, on the first settings. A misconfigured bad counts
+			// as a miss, so BeGood still runs (e.g. the pod becomes ready).
+			if !b.done {
 				b.done = true
+				if b.configError == "" && rand.Intn(100) < b.Chance {
+					b.triggered = true
+					b.markStarted()
+					if b.oneShot {
+						b.emit(events.BadFired)
+						ba.BeBad()
+					} else {
+						b.currentlyBad = true
+						b.badUntil = time.Now().Add(b.Duration)
+						b.emit(events.BadStarted)
+						ba.BeBad()
+						durationTimer.Reset(b.Duration)
+					}
+				} else {
+					beGood()
+				}
 			}
+			b.refresh()
+
 		case <-durationTimer.C:
-			b.LogInfo("duration reached, will start being good")
-			durationTimer.Reset(maxDuration)
-			b.emit(events.BadStopped)
-			ba.BeGood()
+			if b.currentlyBad {
+				b.LogInfo("duration reached, will start being good")
+				b.currentlyBad, b.badUntil = false, time.Time{}
+				b.markStopped()
+				b.emit(events.BadStopped)
+				beGood()
+			}
 		}
 	}
 }

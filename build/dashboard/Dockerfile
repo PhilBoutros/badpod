@@ -21,8 +21,11 @@ RUN go mod download
 COPY . ./
 COPY --from=web-build /web/dist ./web/dashboard/dist
 
-# Build
-RUN CGO_ENABLED=0 GOOS=linux go build -o dashboard ./cmd/dashboard
+# Build, stamping the version (scripts/deploy.sh and CI pass git describe)
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -ldflags "-X github.com/PhilBoutros/badpod/internal/version.Version=${VERSION}" \
+    -o dashboard ./cmd/dashboard
 RUN go test ./internal/dashboard/... ./internal/badpod/events/...
 
 FROM gcr.io/distroless/static-debian12:nonroot

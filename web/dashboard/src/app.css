@@ -1,4 +1,15 @@
-@import "tailwindcss";
+/* Styles for the dashboard (and the mockup, which imports this file). */
+@import 'tailwindcss';
+@import '@skeletonlabs/skeleton';
+@import '@skeletonlabs/skeleton-svelte';
+/* Theme: swap for any file in @skeletonlabs/skeleton/themes, and update
+   data-theme in index.html and mockup.html. */
+@import '@skeletonlabs/skeleton/themes/cerberus';
 
-/* Keep mockup-only classes out of the live dashboard. */
-@source not "./mockup";
+/* Dark mode follows data-mode on <html>, set from the OS and the header toggle. */
+@custom-variant dark (&:where([data-mode='dark'], [data-mode='dark'] *));
+
+/* Long single-line text fades out to the right (see FadeText.svelte). */
+@utility fade-right {
+  mask-image: linear-gradient(to right, black 70%, transparent);
+}

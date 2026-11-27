@@ -19,9 +19,11 @@ import (
 
 func newServer(web fstest.MapFS) *Server {
 	s := &Server{
-		Hub:     hub.New(16),
-		Pods:    pods.New(nil),
-		Version: func(context.Context) (string, error) { return "v1.37.0", nil },
+		Hub:         hub.New(16),
+		Pods:        pods.New(nil),
+		Version:     func(context.Context) (string, error) { return "v1.37.0", nil },
+		ClusterName: "minikube",
+		Namespace:   "badpod-ns",
 	}
 	if web != nil {
 		s.Web = fstest.MapFS(web)
@@ -90,11 +92,14 @@ func TestEventFlowsToStream(t *testing.T) {
 	if err := json.Unmarshal([]byte(next(t, msgs, SSESnapshot).data), &snap); err != nil {
 		t.Fatal(err)
 	}
-	if snap.Cluster.KubernetesVersion != "v1.37.0" || len(snap.Pods) != 0 {
+	c := snap.Cluster
+	if c.KubernetesVersion != "v1.37.0" || c.ClusterName != "minikube" || c.Namespace != "badpod-ns" ||
+		c.Nodes != 0 || c.DashboardVersion == "" || len(snap.Pods) != 0 {
 		t.Fatalf("unexpected snapshot %+v", snap)
 	}
 
-	body := `{"type":"bad.started","pod":{"name":"badpod-1"},"bad":{"name":"highCpu","displayName":"High CPU","kind":"normal"}}`
+	body := `{"type":"heartbeat","pod":{"name":"badpod-1","node":"minikube","version":"v9"},` +
+		`"bads":[{"name":"highCpu","displayName":"High CPU","kind":"timed","state":"bad","config":{"cpu":500}}]}`
 	post, err := http.Post(ts.URL+"/api/events", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -104,20 +109,24 @@ func TestEventFlowsToStream(t *testing.T) {
 		t.Fatalf("POST status %d", post.StatusCode)
 	}
 
-	var ev EnhancedEvent
-	if err := json.Unmarshal([]byte(next(t, msgs, SSEBadpod).data), &ev); err != nil {
-		t.Fatal(err)
-	}
-	if ev.Seq != 1 || ev.Type != "bad.started" || ev.PodStatus != pods.Active || ev.ReceivedAt.IsZero() || ev.Bad == nil {
-		t.Fatalf("unexpected enhanced event %+v", ev)
-	}
-
 	var list []pods.Pod
 	if err := json.Unmarshal([]byte(next(t, msgs, SSEPods).data), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || len(list[0].ActiveBads) != 1 {
+	if len(list) != 1 || list[0].Version != "v9" || len(list[0].Bads) != 1 ||
+		list[0].Bads[0].State != "bad" || list[0].Bads[0].Config["cpu"] != float64(500) {
 		t.Fatalf("unexpected pod list %+v", list)
+	}
+
+	// The node count follows the pods.
+	rec := httptest.NewRecorder()
+	s.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/cluster", nil))
+	var info ClusterInfo
+	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
+		t.Fatal(err)
+	}
+	if info.Nodes != 1 {
+		t.Fatalf("nodes = %d, want 1", info.Nodes)
 	}
 }
 
@@ -176,7 +185,8 @@ func TestClusterReportsError(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.KubernetesVersion != "" || c.Error == "" {
+	// The rest of the cluster info is still there.
+	if c.KubernetesVersion != "" || c.Error == "" || c.ClusterName != "minikube" || c.DashboardVersion == "" {
 		t.Fatalf("unexpected cluster info %+v", c)
 	}
 }

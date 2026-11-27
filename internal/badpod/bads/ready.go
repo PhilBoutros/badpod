@@ -6,7 +6,7 @@ import (
 )
 
 type notReady struct {
-	base.NormalBad
+	base.TimedBad
 }
 
 type delayReady struct {
@@ -22,7 +22,7 @@ func IsContainerReady() bool {
 func init() {
 
 	nr := notReady{
-		NormalBad: base.NewNormalBad("notReady", "Not Ready"),
+		TimedBad: base.NewTimedBad("notReady", "Not Ready"),
 	}
 	addBad(&nr)
 
@@ -45,11 +45,11 @@ func (nr *notReady) BeGood() {
 }
 
 func (nr *notReady) Go() {
-	nr.NormalBad.Go(nr)
+	nr.TimedBad.Go(nr)
 }
 
-func (nr *notReady) Verify() bool {
-	return true
+func (nr *notReady) Verify() error {
+	return nil
 }
 
 func (d *delayReady) BeBad() {
@@ -64,6 +64,6 @@ func (dr *delayReady) Go() {
 	dr.StartupBad.Go(dr)
 }
 
-func (d *delayReady) Verify() bool {
-	return true
+func (d *delayReady) Verify() error {
+	return nil
 }

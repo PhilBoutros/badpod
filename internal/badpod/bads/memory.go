@@ -10,7 +10,7 @@ import (
 )
 
 type highMemory struct {
-	base.NormalBad
+	base.TimedBad
 	request       int
 	limit         int
 	targetBytes   int
@@ -31,7 +31,7 @@ const (
 
 func init() {
 	hm := highMemory{
-		NormalBad: base.NewNormalBad("highMemory", "High Memory"),
+		TimedBad: base.NewTimedBad("highMemory", "High Memory"),
 	}
 	addBad(&hm)
 
@@ -39,10 +39,10 @@ func init() {
 
 func (hm *highMemory) Go() {
 
-	hm.NormalBad.Go(hm)
+	hm.TimedBad.Go(hm)
 }
 
-func (hm *highMemory) Verify() bool {
+func (hm *highMemory) Verify() error {
 
 	req, err := getEnvInt(BADPOD_MEMORY_REQUEST)
 
@@ -66,8 +66,7 @@ func (hm *highMemory) Verify() bool {
 
 	target := getConfigNumber(hm.Config, "memory", -1)
 	if target == -1 {
-		hm.LogWarn("the 'memory' parameter must be set, bad disabled")
-		return false
+		return errors.New(`the "memory" config value must be set`)
 	}
 
 	targetUnits := getConfigString(hm.Config, "memoryUnits", "MB")
@@ -75,15 +74,14 @@ func (hm *highMemory) Verify() bool {
 	bytes, err := getBytes(target, targetUnits, req, lim)
 
 	if err != nil {
-		hm.LogWarn("%s", err)
-		return false
+		return err
 	}
 
 	hm.targetBytes = bytes
 	hm.request = req
 	hm.limit = lim
 
-	return true
+	return nil
 }
 
 func (hm *highMemory) BeBad() {
@@ -144,20 +142,20 @@ func getBytes(target float64, targetUnits string, request int, limit int) (int, 
 		bytes = int(target * 1000 * 1024)
 	case MemRequestUnits:
 		if request == -1 {
-			return 0, errors.New("invalid value of 'memoryUnits' parameter, the 'Memory Request' value is not available, bad disabled")
+			return 0, errors.New("invalid value of 'memoryUnits' parameter, the 'Memory Request' value is not available")
 		}
 		bytes = request * int(target) / 100
 	case MemLimitUnits:
 		if limit == -1 {
-			return 0, errors.New("invalid value of 'memoryUnits' parameter, the 'Memory Limit' value is not available, bad disabled")
+			return 0, errors.New("invalid value of 'memoryUnits' parameter, the 'Memory Limit' value is not available")
 		}
 		bytes = limit * int(target) / 100
 	default:
-		return 0, errors.New("invalid value of 'memoryUnits' parameter, bad disabled")
+		return 0, errors.New("invalid value of 'memoryUnits' parameter")
 	}
 
 	if bytes < 0 || bytes > 10*1000*1000*1024 {
-		return 0, errors.New("memory value must be between 0 and 10GB, bad disabled")
+		return 0, errors.New("memory value must be between 0 and 10GB")
 	}
 
 	return bytes, nil

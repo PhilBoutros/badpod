@@ -49,6 +49,15 @@ func callAllWatchers() {
 	}
 }
 
+// Raw returns the value at key as viper holds it (objects are maps with
+// lower-case keys), and whether it is set.
+func Raw(key string) (any, bool) {
+	if !viper.IsSet(key) {
+		return nil, false
+	}
+	return viper.Get(key), true
+}
+
 func Unmarshal(key string, target any) bool {
 
 	if viper.IsSet(key) {

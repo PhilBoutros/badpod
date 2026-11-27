@@ -6,7 +6,7 @@ import (
 )
 
 type notLive struct {
-	base.NormalBad
+	base.TimedBad
 }
 
 type delayLive struct {
@@ -22,7 +22,7 @@ func IsContainerLive() bool {
 func init() {
 
 	nl := notLive{
-		NormalBad: base.NewNormalBad("notLive", "Not Live"),
+		TimedBad: base.NewTimedBad("notLive", "Not Live"),
 	}
 	addBad(&nl)
 
@@ -35,11 +35,11 @@ func init() {
 }
 
 func (nl *notLive) Go() {
-	nl.NormalBad.Go(nl)
+	nl.TimedBad.Go(nl)
 }
 
-func (nl *notLive) Verify() bool {
-	return true
+func (nl *notLive) Verify() error {
+	return nil
 }
 
 func (nl *notLive) BeBad() {
@@ -54,8 +54,8 @@ func (dl *delayLive) Go() {
 	dl.StartupBad.Go(dl)
 }
 
-func (dl *delayLive) Verify() bool {
-	return true
+func (dl *delayLive) Verify() error {
+	return nil
 }
 
 func (dl *delayLive) BeBad() {

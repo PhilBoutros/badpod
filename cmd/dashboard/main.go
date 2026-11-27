@@ -15,6 +15,7 @@ import (
 	"github.com/PhilBoutros/badpod/internal/dashboard/k8s"
 	"github.com/PhilBoutros/badpod/internal/dashboard/pods"
 	"github.com/PhilBoutros/badpod/internal/dashboard/server"
+	"github.com/PhilBoutros/badpod/internal/version"
 	dashboardweb "github.com/PhilBoutros/badpod/web/dashboard"
 
 	"github.com/rs/zerolog"
@@ -41,7 +42,10 @@ func main() {
 		Hub:     hub.New(hub.DefaultBuffer),
 		Pods:    pods.New(nil),
 		Version: k8s.ServerVersion,
-		Web:     dashboardweb.FS(),
+		// The cluster name isn't available to a pod; the manifest sets it.
+		ClusterName: os.Getenv("DASHBOARD_CLUSTER_NAME"),
+		Namespace:   k8s.Namespace(),
+		Web:         dashboardweb.FS(),
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -58,7 +62,7 @@ func main() {
 	}
 
 	go func() {
-		log.Info().Msgf("BadPod dashboard listening for HTTP on port %s", port)
+		log.Info().Msgf("BadPod dashboard %s listening for HTTP on port %s", version.Version, port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal().Err(err).Msg("HTTP server failed")
 		}
