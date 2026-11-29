@@ -54,7 +54,8 @@
 </script>
 
 <!-- One enabled (or misconfigured) bad. Red border while it is misbehaving. -->
-<article class="card flex flex-col gap-3 border-2 p-4 {cardClass}">
+<!-- min-w-0: content never widens the grid column. -->
+<article class="card flex min-w-0 flex-col gap-3 border-2 p-4 {cardClass}">
   <header class="flex items-start justify-between gap-2">
     <div>
       <h4 class="h6">{bad.displayName}</h4>
@@ -99,7 +100,7 @@
          there's a limit, a plain count when there isn't -->
     {#if bad.kind !== 'startup'}
       <div class="space-y-2 text-xs">
-        {#each [{ label: bad.kind === 'oneshot' ? 'Fired' : 'Bad', count: bad.badCount, limit: bad.badLimit }, { label: 'Chance', count: bad.chanceCount, limit: bad.chanceLimit }] as c (c.label)}
+        {#each [{ label: 'Bad', count: bad.badCount, limit: bad.badLimit }, { label: 'Chance', count: bad.chanceCount, limit: bad.chanceLimit }] as c (c.label)}
           <div>
             <div class="flex justify-between">
               <span class="text-surface-600-400">{c.label} count</span>
@@ -117,32 +118,23 @@
       </div>
     {/if}
 
-    <footer class="text-surface-600-400 mt-auto text-xs">
+    <!-- One fixed-height line, so changing text (countdowns) never resizes the card. -->
+    <footer class="text-surface-600-400 mt-auto h-4 truncate text-xs leading-4">
       {#if badEndsIn === 'now'}
         Ending now
       {:else if badEndsIn}
-        Bad for another <strong class="text-surface-950-50 font-mono">{badEndsIn}</strong>
+        Bad for another <strong class="text-surface-950-50 tabular-nums">{badEndsIn}</strong>
       {:else if nextChanceIn === 'now'}
         Next chance now
       {:else if nextChanceIn}
-        Next chance in <strong class="text-surface-950-50 font-mono">{nextChanceIn}</strong>
-      {:else if bad.kind === 'oneshot' || (bad.kind === 'startup' && !bad.duration)}
-        <!-- One-shot bads (and startupCrash) fire; lastStarted is the last time. -->
-        {#if bad.lastStarted}
-          Last fired {since(bad.lastStarted, now)} ago
-        {:else}
-          Never fired
-        {/if}
-      {:else if bad.state === 'bad' && bad.lastStarted}
-        Started {since(bad.lastStarted, now)} ago
-      {:else if bad.lastStopped}
-        Last bad {since(bad.lastStopped, now)} ago
+        Next chance in <strong class="text-surface-950-50 tabular-nums">{nextChanceIn}</strong>
       {:else if bad.lastStarted}
-        Triggered {since(bad.lastStarted, now)} ago
+        <!-- Same words for every kind: lastStarted is when it was last bad. -->
+        Last bad {since(bad.lastStarted, now)} ago
       {:else if bad.state === 'done'}
-        Never triggered
+        Never bad
       {:else}
-        Not triggered yet
+        Not bad yet
       {/if}
     </footer>
   {/if}
