@@ -44,6 +44,12 @@ func (hm *highMemory) Go() {
 
 func (hm *highMemory) Verify() error {
 
+	// The bad allocates the difference between its target and the
+	// container's current memory usage, so it can't run without it.
+	if _, err := getCurrentMemory(); err != nil {
+		return err
+	}
+
 	req, err := getEnvInt(BADPOD_MEMORY_REQUEST)
 
 	if err != nil {
@@ -128,10 +134,6 @@ func (hm *highMemory) BeGood() {
 		unix.Munmap(hm.data)
 		hm.dataAllocated = false
 	}
-}
-
-func getCurrentMemory() (int, error) {
-	return getFileInt(`/sys/fs/cgroup/memory/memory.usage_in_bytes`)
 }
 
 func getBytes(target float64, targetUnits string, request int, limit int) (int, error) {

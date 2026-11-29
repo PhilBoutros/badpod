@@ -67,9 +67,10 @@
   </header>
 
   {#if misconfigured}
-    <!-- Why the settings were rejected, in full. The bad is off until fixed. -->
+    <!-- Why the bad can't run (rejected settings, or something it needs from
+         the container, like its cgroup), in full. It is off until fixed. -->
     <div class="preset-tonal-warning rounded-base p-3 text-sm">
-      <p class="mb-1 font-semibold">This bad is turned off: its settings in badpod-config.json were rejected.</p>
+      <p class="mb-1 font-semibold">This bad is turned off until this is fixed:</p>
       <p class="break-words">{bad.configError}</p>
     </div>
   {:else}

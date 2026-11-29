@@ -41,6 +41,12 @@ func (hc *highCpu) Go() {
 
 func (hc *highCpu) Verify() error {
 
+	// The CPU load is steered by the container's measured CPU usage, so the
+	// bad can't run without it.
+	if _, err := getCpuUsage(); err != nil {
+		return err
+	}
+
 	req, err := getEnvInt(BADPOD_CPU_REQUEST)
 
 	if err != nil {
@@ -85,10 +91,6 @@ func (hc *highCpu) BeBad() {
 
 func (hc *highCpu) BeGood() {
 	hc.stopCh <- 1
-}
-
-func getCpuUsage() (int, error) {
-	return getFileInt(`/sys/fs/cgroup/cpuacct/cpuacct.usage`)
 }
 
 func abs(x int) int {

@@ -86,7 +86,7 @@ Each bad is one of three types, and each type accepts only the parameters it use
 | **One-Shot** | Every _interval_, rolls its _chance_; on a hit it does one thing, like logging an error or crashing. | chance, interval, chanceLimit, badLimit, config |
 | **Startup** | Rolls its _chance_ once, at startup; on a hit it misbehaves for _duration_. Startup Crash takes no duration. | chance, duration, config |
 
-BadPod checks each bad's parameters when it reads `badpod-config.json`, and again whenever the file changes. If a bad has a parameter its type doesn't use (for example `duration` on `logError`), an invalid value (`"chance": 150`, `"interval": "ten"`), a missing `interval` or `duration` while its chance is above 0, or `config` its bad can't use, that bad is turned off and the problem is logged as an error. The other bads keep running. The dashboard shows the bad as **Misconfigured** with a description of the problem. Fixing the config turns it back on.
+BadPod checks each bad's parameters when it reads `badpod-config.json`, and again whenever the file changes. If a bad has a parameter its type doesn't use (for example `duration` on `logError`), an invalid value (`"chance": 150`, `"interval": "ten"`), a missing `interval` or `duration` while its chance is above 0, `config` its bad can't use, or (for the CPU and memory bads) the container's CPU or memory usage can't be read from either cgroup v2 or cgroup v1, that bad is turned off and the problem is logged as an error. The other bads keep running. The dashboard shows the bad as **Misconfigured** with a description of the problem. Fixing the config turns it back on.
 
 ### Chance
 **JSON key:** `chance`  

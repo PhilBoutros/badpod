@@ -23,7 +23,7 @@ data:
           }
       },
       "runtimeCrash": {
-          "chance": 10    ,
+          "chance": 0,
           "interval": "10s",
           "config": {
               "exitCode": 44

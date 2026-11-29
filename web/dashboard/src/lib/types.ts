@@ -27,7 +27,7 @@ export interface BadInfo {
   chanceCount: number
   chanceLimit: number
   state: BadState
-  /** Why the settings were rejected, when state is "misconfigured". */
+  /** Why the bad can't run, when state is "misconfigured": rejected settings, or a failed check (e.g. no cgroup). */
   configError?: string
   /** The bad's config. BadPod sends keys lower-case (viper), e.g. "exitcode". */
   config?: Record<string, string | number | boolean>
