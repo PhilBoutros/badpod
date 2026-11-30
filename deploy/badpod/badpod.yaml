@@ -17,13 +17,13 @@ data:
     },
     "bads": {
       "startupCrash": {
-          "chance": 0,
+          "chance": 1,
           "config": {
               "exitCode": 22
           }
       },
       "runtimeCrash": {
-          "chance": 0,
+          "chance": 1,
           "interval": "10s",
           "config": {
               "exitCode": 44
@@ -31,11 +31,11 @@ data:
       },
       "testBad": {
           "chance": 1,
-          "interval": "250ms",
-          "duration": "100ms"
+          "interval": "1s",
+          "duration": "500ms"
       },
       "highMemory": {
-          "chance": 30,
+          "chance": 1,
           "interval": "10s",
           "duration": "20s",
           "config": {
@@ -44,7 +44,7 @@ data:
           }
       },
       "highCpu": {
-          "chance": 70,
+          "chance": 1,
           "interval": "10s",
           "duration": "30s",
           "chanceLimit": 20,
@@ -54,27 +54,27 @@ data:
           }
       },
       "delayReady": {
-          "chance": 70,
+          "chance": 1,
           "duration": "20s"
       },
       "notReady": {
-          "chance": 0,
+          "chance": 1,
           "interval": "30s",
           "duration": "10s",
           "chanceLimit": 12
       },
       "delayLive": {
-          "chance": 0,
+          "chance": 1,
           "duration": "20s"
       },
       "notLive": {
-          "chance": 0,
+          "chance": 1,
           "interval": "20s",
           "duration": "5s",
           "badLimit": 2
       },
       "logError": {
-          "chance": 10,
+          "chance": 1,
           "interval": "3s",
           "badLimit": 60,
           "config": {
