@@ -304,7 +304,6 @@ deploy/<app>/               Kubernetes manifests and examples
 configs/                    Local development configuration
 scripts/                    Build and deploy helpers
 assets/                     Logos and other images
-plans/                      Specs and implementation plans
 ```
 Each app follows the same pattern: `cmd/<app>`, `internal/<app>`, `build/<app>`, `deploy/<app>`.
 
