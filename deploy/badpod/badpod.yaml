@@ -17,25 +17,25 @@ data:
     },
     "bads": {
       "startupCrash": {
-          "chance": 1,
+          "chance": 0,
           "config": {
               "exitCode": 22
           }
       },
       "runtimeCrash": {
-          "chance": 1,
+          "chance": 0,
           "interval": "10s",
           "config": {
               "exitCode": 44
           }
       },
       "testBad": {
-          "chance": 1,
-          "interval": "1s",
-          "duration": "500ms"
+          "chance": 20,
+          "interval": "5s",
+          "duration": "10s"
       },
       "highMemory": {
-          "chance": 1,
+          "chance": 0,
           "interval": "10s",
           "duration": "20s",
           "config": {
@@ -44,9 +44,9 @@ data:
           }
       },
       "highCpu": {
-          "chance": 1,
+          "chance": 0,
           "interval": "10s",
-          "duration": "30s",
+          "duration": "20s",
           "chanceLimit": 20,
           "config": {
             "cpu": 500,
@@ -54,27 +54,27 @@ data:
           }
       },
       "delayReady": {
-          "chance": 1,
+          "chance": 0,
           "duration": "20s"
       },
       "notReady": {
-          "chance": 1,
+          "chance": 0,
           "interval": "30s",
           "duration": "10s",
           "chanceLimit": 12
       },
       "delayLive": {
-          "chance": 1,
+          "chance": 0,
           "duration": "20s"
       },
       "notLive": {
-          "chance": 1,
+          "chance": 0,
           "interval": "20s",
           "duration": "5s",
           "badLimit": 2
       },
       "logError": {
-          "chance": 1,
+          "chance": 0,
           "interval": "3s",
           "badLimit": 60,
           "config": {
@@ -96,7 +96,7 @@ metadata:
   labels:
     app: badpod
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: badpod
