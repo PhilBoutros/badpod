@@ -51,12 +51,20 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ matrix.image }}
+          # Push to main:       main, sha-1a2b3c4
+          # Push tag v1.2.3:    1.2.3, 1.2, 1, latest, sha-1a2b3c4
+          # Pull request:       pr-N (only used locally for the scan, never pushed)
           tags: |
             type=ref,event=branch
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
+            type=sha
+          # latest only on release tags (v1.2.3), never on main or on
+          # pre-releases like v1.2.3-rc1.
+          flavor: |
+            latest=auto
       # Build into the local Docker daemon first so Scout can scan the image
       # before anything is pushed.
       - name: Build Docker image
@@ -80,8 +88,10 @@ jobs:
           dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Reuses the layers built above, so this only pushes.
+      # Reuses the layers built above, so this only pushes. Pull requests are
+      # built and scanned but never pushed.
       - name: Push Docker image
+        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v5
         with:
           context: "{{defaultContext}}"
@@ -90,3 +100,7 @@ jobs:
           build-args: VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Attach build provenance and an SBOM (the image's package list),
+          # which Docker Scout and other tools read.
+          provenance: mode=max
+          sbom: true

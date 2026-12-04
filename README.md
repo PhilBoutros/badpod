@@ -29,7 +29,15 @@ All these behaviors have multiple parameters allowing close control over when, i
 
 # Using BadPod
 
-_BadPod_ is available on Docker Hub and can be used in K8s yaml files, Helm charts, etc. using the image name/version `pboutros/badpod:1`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for additonal versioning information.  
+_BadPod_ is available on Docker Hub and can be used in K8s yaml files, Helm charts, etc. using the image name/version `pboutros/badpod:1`. See the [BadPod Docker Hub page](https://hub.docker.com/r/pboutros/badpod) for additonal versioning information. Image tags:
+
+- `1.2.3`: one release; never changes. Pin to this, or to the image digest, for repeatable deploys.
+- `1.2` and `1`: the newest release in that minor or major line.
+- `latest`: the newest release.
+- `main`: the newest build from the `main` branch, not a release.
+- `sha-1a2b3c4`: the build of one commit; never changes.
+
+Releases are cut by pushing a `v1.2.3` Git tag. The dashboard image, `pboutros/badpod-dashboard`, gets the same tags.  
 
 A very common scenario would be to deploy BadPod as a service in a private Namespace as in [badpod.yaml](deploy/badpod/badpod.yaml). This yaml creates a Namespace called `badpod-ns`, a Configmap called `badpod-config`, and a Service with three Pods containing _BadPod_. 
 
