@@ -9,6 +9,11 @@ cd "$(dirname "$0")/.."
 
 NAMESPACE=badpod-ns
 
+# Always Minikube's own context, whatever kubectl's current context is: the
+# images only exist inside Minikube, and deploying anywhere else (a GKE
+# cluster, say) would change that cluster with images it can't pull.
+KUBECTL=(kubectl --context minikube)
+
 # Version stamped into both binaries, e.g. v1.0.2-9-g1a2b3c4-dirty.
 VERSION=$(git describe --tags --always --dirty)
 
@@ -37,11 +42,11 @@ deploy() {
 
   echo "==> [$app] Applying manifests"
   for manifest in deploy/"$app"/*.yaml; do
-    sed "s|image: $image:v1|image: $tag|" "$manifest" | kubectl apply -f -
+    sed "s|image: $image:v1|image: $tag|" "$manifest" | "${KUBECTL[@]}" apply -f -
   done
 
   echo "==> [$app] Waiting for rollout"
-  kubectl -n "$NAMESPACE" rollout status "deploy/$deployment" --timeout=120s
+  "${KUBECTL[@]}" -n "$NAMESPACE" rollout status "deploy/$deployment" --timeout=120s
 
   echo "==> [$app] Removing old $image images from Minikube"
   # Keep only the image just deployed. Untag by name with ctr (Minikube runs

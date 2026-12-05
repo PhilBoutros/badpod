@@ -27,7 +27,7 @@ scan() {
   shift 2
 
   local image
-  image=$(kubectl -n "$NAMESPACE" get "deploy/$deployment" \
+  image=$(kubectl --context minikube -n "$NAMESPACE" get "deploy/$deployment" \
     -o jsonpath='{.spec.template.spec.containers[0].image}')
 
   echo "==> [$app] Exporting $image from Minikube"
