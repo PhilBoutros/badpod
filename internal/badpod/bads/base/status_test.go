@@ -140,6 +140,10 @@ func TestStartupBad(t *testing.T) {
 		t.Fatalf("unexpected startup status: %+v", s)
 	}
 	waitFor(t, f, "done", func(s events.BadInfo, _ bool) bool { return s.State == events.StateDone && s.LastStopped != nil })
+	// The status says done just before BeGood runs, so give it a moment.
+	for deadline := time.Now().Add(time.Second); f.good.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	if f.bad.Load() != 1 || f.good.Load() != 1 {
 		t.Fatalf("BeBad %d, BeGood %d", f.bad.Load(), f.good.Load())
 	}
