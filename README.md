@@ -37,7 +37,9 @@ _BadPod_ is available on Docker Hub and can be used in K8s yaml files, Helm char
 - `main`: the newest build from the `main` branch, not a release.
 - `sha-1a2b3c4`: the build of one commit; never changes.
 
-Releases are cut by pushing a `v1.2.3` Git tag. The dashboard image, `pboutros/badpod-dashboard`, gets the same tags.  
+Releases are cut by pushing a `v1.2.3` Git tag. The dashboard image, `pboutros/badpod-dashboard`, gets the same tags.
+
+Version 2 changed how [High Memory](#consume-memory) and [High CPU](#consume-cpu) are configured: amounts are now written in Kubernetes notation, and the `memoryUnits` and `cpuUnits` settings are gone. `pboutros/badpod:1` keeps the old format.  
 
 A very common scenario would be to deploy BadPod as a service in a private Namespace as in [badpod.yaml](deploy/badpod/badpod.yaml). This yaml creates a Namespace called `badpod-ns`, a Configmap called `badpod-config`, and a Service with three Pods containing _BadPod_. 
 
@@ -232,18 +234,19 @@ This Bad consumes a fixed amount of memory
 **JSON key:** `highMemory`  
 **Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
-**Extra Config:**  
+**Extra Config:** exactly one of these **required**  
 `memory`  
-&nbsp;an integer memory size that depends on`memoryUnits`**required**  
-`memoryUnits`  
-&nbsp;one of (case insensitive):  
-- "mb" where`memory`is the number of megabytes **default**
-- "%r" where`memory`is a percent of the Pod's memory request
-- "%l" where`memory`is a percent of the Pod's memory limit
+&nbsp;the target memory in [Kubernetes memory notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory), the same as a Pod's `resources`. For example `"40Mi"` (40 mebibytes), `"64M"` (64 megabytes) or `"1.5Gi"`.  
+`percentMemoryRequest`  
+&nbsp;a whole-number percent of the Pod's memory request. For example `120` means 120% of the request.  
+`percentMemoryLimit`  
+&nbsp;a whole-number percent of the Pod's memory limit. For example `80` means 80% of the limit.
 
 **Notes:**   
-1. As a sanity mechanism, if the target memory value is greater than 10GB this bad will be disabled.  
-2. Using a`memoryUnits` value of "%l" or "%r" requires the Pod's memory request and limit values be passed to the Pod using`BADPOD_MEMORY_REQUEST`and`BADPOD_MEMORY_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). 
+1. The target must be between 1Mi and 10Gi, otherwise this bad is disabled and shown as Misconfigured.  
+2. As in Kubernetes, a plain number is **bytes**: `"memory": 40` is 40 bytes, not 40 megabytes. Watch out for a lower-case `m`, too: `"40m"` means 0.04 bytes; megabytes are `"40M"` or `"40Mi"`. Both mistakes fall below the 1Mi minimum, so the bad is disabled with a message saying so.  
+3. The percent settings need the Pod's memory request and limit passed to the Pod using the `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml).  
+4. Before version 2 this bad used a `memoryUnits` setting. It's no longer accepted: a config that still has it is disabled and shown as Misconfigured.
 
 **Example**  
 Once every hour there's a 50% chance BadPod allocates 80% of the memory limit for 10 minutes. 
@@ -253,8 +256,7 @@ Once every hour there's a 50% chance BadPod allocates 80% of the memory limit fo
         "interval": "60m",
         "duration": "10m",
         "config": {
-            "memory": 80
-            "memoryUnits": "%L"
+            "percentMemoryLimit": 80
         }
     }
 
@@ -263,22 +265,22 @@ This Bad consumes a fixed amount of CPU
 **JSON key:** `highCpu`  
 **Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
-**Extra Config:**  
+**Extra Config:** exactly one of these **required**  
 `cpu`  
-&nbsp;a target amount of CPU dependent on the value of`cpuUnits` **required**  
-`cpuUnits`  
-&nbsp;one of (case insensitive) :
-- "c" where`cpu`is the number of CPUs. For example a`cpu`value of 0.5 means half a CPU. **default**
-- "m" where`cpu`is the number of millicores. For example a`cpu`value of 250 means a quarter of a CPU.
-- "%r" where`cpu`is a percent of the Pod's CPU request. For example a`cpu`value of 120 means 120% of the CPU request value.
-- "%l" where`cpu`is a percent of the Pod's CPU limit. For example a`cpu`value of 30 means 30% of the CPU limit value. 
+&nbsp;the target CPU in [Kubernetes CPU notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu), the same as a Pod's `resources`. For example `"250m"` (a quarter of a CPU), `"1.5"` or `2`.  
+`percentCpuRequest`  
+&nbsp;a whole-number percent of the Pod's CPU request. For example `120` means 120% of the request.  
+`percentCpuLimit`  
+&nbsp;a whole-number percent of the Pod's CPU limit. For example `30` means 30% of the limit.
 
 **Notes**  
-1. As a sanity mechanism, if the target CPU value is greater than 10 CPUs this bad will be disabled.  
-2. Using a`cpuUnits`value of "%l" or "%r" requires the Pod's CPU request and limit values be passed to the Pod using`BADPOD_CPU_REQUEST`and`BADPOD_CPU_LIMIT`environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). 
+1. The target must be between 1m and 10 CPUs, otherwise this bad is disabled and shown as Misconfigured.  
+2. As in Kubernetes, a plain number is whole CPUs: `"cpu": 2` means 2 CPUs.  
+3. The percent settings need the Pod's CPU request and limit passed to the Pod using the `BADPOD_CPU_REQUEST` and `BADPOD_CPU_LIMIT` environment variables (in millicores, with `divisor: 1m`). An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml).  
+4. Before version 2 this bad used a `cpuUnits` setting. It's no longer accepted: a config that still has it is disabled and shown as Misconfigured.
 
 **Example:**   
-Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours. 
+Once, 2 hours after startup, BadPod will consume 1.25 CPUs for 24 hours. 
 
     "highCpu": {
         "chance": 100,
@@ -286,8 +288,7 @@ Once, 2 hours after startup, BadPod will consume 1.25 of a CPU for 24 hours.
         "duration": "24h",
         "chanceLimit": 1,
         "config": {
-            "cpu": 1250,
-            "cpuUnits": "m"
+            "cpu": "1250m"
         }
     }
 

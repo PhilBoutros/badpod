@@ -5,8 +5,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 var ErrEmptyEnv = errors.New("empty environment variable")
@@ -53,31 +51,6 @@ func getConfigInt(config map[string]interface{}, key string, def int) int {
 		val, ok := config[key].(float64)
 		if ok {
 			return int(val)
-		}
-	}
-	return def
-}
-
-func getConfigNumber(config map[string]interface{}, key string, def float64) float64 {
-	if config != nil {
-		key = strings.ToLower(key)
-		val, ok := config[key].(float64)
-		if ok {
-			return val
-		}
-	}
-	return def
-}
-
-func getConfigK8sQuantity(config map[string]interface{}, key string, def int64) int64 {
-	if config != nil {
-		key = strings.ToLower(key)
-		val, ok := config[key].(string)
-		if ok {
-			q, err := resource.ParseQuantity(val)
-			if err == nil {
-				return q.ToDec().MilliValue()
-			}
 		}
 	}
 	return def

@@ -1,9 +1,7 @@
 package bads
 
 import (
-	"errors"
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
-	"strings"
 
 	"github.com/inhies/go-bytesize"
 	"golang.org/x/sys/unix"
@@ -11,8 +9,6 @@ import (
 
 type highMemory struct {
 	base.TimedBad
-	request       int
-	limit         int
 	targetBytes   int
 	data          []byte
 	dataAllocated bool
@@ -20,14 +16,6 @@ type highMemory struct {
 
 const BADPOD_MEMORY_REQUEST = "BADPOD_MEMORY_REQUEST"
 const BADPOD_MEMORY_LIMIT = "BADPOD_MEMORY_LIMIT"
-
-type memoryUnits string
-
-const (
-	MegabyteUnits   memoryUnits = "MB"
-	MemRequestUnits memoryUnits = "%R"
-	MemLimitUnits   memoryUnits = "%L"
-)
 
 func init() {
 	hm := highMemory{
@@ -50,42 +38,15 @@ func (hm *highMemory) Verify() error {
 		return err
 	}
 
-	req, err := getEnvInt(BADPOD_MEMORY_REQUEST)
-
-	if err != nil {
-		req = -1
-		hm.LogWarn("failed to read environment variable %s with error %s", BADPOD_MEMORY_REQUEST, err)
-	}
-
-	hm.LogInfo("memory request value is %s", bytesize.New(float64(req)))
-
-	lim, err := getEnvInt(BADPOD_MEMORY_LIMIT)
-
-	if err != nil {
-		lim = -1
-		hm.LogWarn("failed to read environment variable %s with error %s", BADPOD_MEMORY_LIMIT, err)
-	}
-
-	hm.LogInfo("memory limit value is %s", bytesize.New(float64(lim)))
-
-	
-
-	target := getConfigNumber(hm.Config, "memory", -1)
-	if target == -1 {
-		return errors.New(`the "memory" config value must be set`)
-	}
-
-	targetUnits := getConfigString(hm.Config, "memoryUnits", "MB")
-
-	bytes, err := getBytes(target, targetUnits, req, lim)
-
+	// Exactly one of "memory" (Kubernetes notation), "percentMemoryRequest"
+	// or "percentMemoryLimit". See resources.go.
+	bytes, err := memoryTarget.resolve(hm.Config, getEnvInt)
 	if err != nil {
 		return err
 	}
 
-	hm.targetBytes = bytes
-	hm.request = req
-	hm.limit = lim
+	hm.LogInfo("memory target is %s", formatBytes(bytes))
+	hm.targetBytes = int(bytes)
 
 	return nil
 }
@@ -134,31 +95,4 @@ func (hm *highMemory) BeGood() {
 		unix.Munmap(hm.data)
 		hm.dataAllocated = false
 	}
-}
-
-func getBytes(target float64, targetUnits string, request int, limit int) (int, error) {
-
-	var bytes int
-	switch memoryUnits(strings.ToUpper(targetUnits)) {
-	case MegabyteUnits:
-		bytes = int(target * 1000 * 1024)
-	case MemRequestUnits:
-		if request == -1 {
-			return 0, errors.New("invalid value of 'memoryUnits' parameter, the 'Memory Request' value is not available")
-		}
-		bytes = request * int(target) / 100
-	case MemLimitUnits:
-		if limit == -1 {
-			return 0, errors.New("invalid value of 'memoryUnits' parameter, the 'Memory Limit' value is not available")
-		}
-		bytes = limit * int(target) / 100
-	default:
-		return 0, errors.New("invalid value of 'memoryUnits' parameter")
-	}
-
-	if bytes < 0 || bytes > 10*1000*1000*1024 {
-		return 0, errors.New("memory value must be between 0 and 10GB")
-	}
-
-	return bytes, nil
 }

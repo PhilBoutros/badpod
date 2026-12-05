@@ -1,16 +1,13 @@
 package bads
 
 import (
-	"errors"
-	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
-	"strings"
 	"time"
+
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 )
 
 type highCpu struct {
 	base.TimedBad
-	request          int
-	limit            int
 	stopCh           chan int
 	targetMillicores int
 }
@@ -47,40 +44,15 @@ func (hc *highCpu) Verify() error {
 		return err
 	}
 
-	req, err := getEnvInt(BADPOD_CPU_REQUEST)
-
-	if err != nil {
-		req = -1
-		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_CPU_REQUEST, err)
-	}
-
-	hc.LogInfo("CPU request value is %d", req)
-
-	lim, err := getEnvInt(BADPOD_CPU_LIMIT)
-
-	if err != nil {
-		lim = -1
-		hc.LogWarn("failed to read environment variable %s with error %s", BADPOD_CPU_LIMIT, err)
-	}
-
-	hc.LogInfo("CPU limit value is %d", lim)
-
-	target := getConfigNumber(hc.Config, "cpu", -1)
-	if target == -1 {
-		return errors.New(`the "cpu" config value must be set`)
-	}
-
-	targetUnits := getConfigString(hc.Config, "cpuUnits", "c")
-
-	millicores, err := getMillicores(target, targetUnits, req, lim)
-
+	// Exactly one of "cpu" (Kubernetes notation), "percentCpuRequest" or
+	// "percentCpuLimit". See resources.go.
+	millicores, err := cpuTarget.resolve(hc.Config, getEnvInt)
 	if err != nil {
 		return err
 	}
 
-	hc.targetMillicores = millicores
-	hc.request = req
-	hc.limit = lim
+	hc.LogInfo("CPU target is %s", formatMillicores(millicores))
+	hc.targetMillicores = int(millicores)
 	return nil
 }
 
@@ -257,42 +229,4 @@ func (tc *trackCpu) end() int {
 	}
 	avgCpu = avgCpu / len(tc.cpuHistory)
 	return avgCpu
-}
-
-type cpuUnits string
-
-const (
-	CpuUnits        cpuUnits = "C"
-	MillicoresUnits cpuUnits = "M"
-	CpuRequestUnits cpuUnits = "%R"
-	CpuLimitUnits   cpuUnits = "%L"
-)
-
-func getMillicores(target float64, targetUnits string, request int, limit int) (int, error) {
-
-	var millicores int
-	switch cpuUnits(strings.ToUpper(targetUnits)) {
-	case CpuUnits:
-		millicores = int(target * 1000)
-	case MillicoresUnits:
-		millicores = int(target)
-	case CpuRequestUnits:
-		if request == -1 {
-			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Request' value is not available")
-		}
-		millicores = request * int(target) / 100
-	case CpuLimitUnits:
-		if limit == -1 {
-			return 0, errors.New("invalid value of 'cpuUnits' parameter, the 'CPU Limit' value is not available")
-		}
-		millicores = limit * int(target) / 100
-	default:
-		return 0, errors.New("invalid value of 'cpuUnits' parameter")
-	}
-
-	if millicores < 1 || millicores > 10000 {
-		return 0, errors.New("CPU value must be between 1 and 10000 millicores")
-	}
-
-	return millicores, nil
 }

@@ -69,45 +69,34 @@ export interface ConfigItem {
   value: string
 }
 
-/** Units suffixes BadPod accepts (M = millicores, %L / %R = share of limit / request). */
-function withUnits(value: unknown, units: unknown): string {
-  switch (units) {
-    case undefined:
-    case '':
-      return `${value}`
-    case 'M':
-      return `${value}m`
-    case '%L':
-      return `${value}% of limit`
-    case '%R':
-      return `${value}% of request`
-    default:
-      return `${value} ${units}`
-  }
-}
-
 /** Display names, keyed by lower-case config key. */
 const configNames: Record<string, string> = {
   cpu: 'CPU',
   memory: 'Memory',
   exitcode: 'Exit code',
   message: 'Message',
-  percentoftotal: 'Percent of total',
+}
+
+/** Percent keys show as the resource they're a share of, e.g. "CPU 90% of limit". */
+const percentKeys: Record<string, { name: string; of: string }> = {
+  percentcpurequest: { name: 'CPU', of: 'request' },
+  percentcpulimit: { name: 'CPU', of: 'limit' },
+  percentmemoryrequest: { name: 'Memory', of: 'request' },
+  percentmemorylimit: { name: 'Memory', of: 'limit' },
 }
 
 /**
  * Turn a bad's config map into name/value rows, e.g.
- * { cpu: 500, cpuUnits: 'M' } → [{ name: 'CPU', value: '500m' }].
- * Keys match case-insensitively (BadPod sends them lower-case), and
- * `<key>Units` entries are folded into their value.
+ * { cpu: '500m' } → [{ name: 'CPU', value: '500m' }] and
+ * { percentCpuLimit: 90 } → [{ name: 'CPU', value: '90% of limit' }].
+ * Keys match case-insensitively (BadPod sends them lower-case).
  */
 export function configItems(config: Record<string, unknown> | undefined): ConfigItem[] {
   if (!config) return []
-  const lower = new Map(Object.entries(config).map(([k, v]) => [k.toLowerCase(), v]))
-  return [...lower]
-    .filter(([key]) => !key.endsWith('units'))
-    .map(([key, value]) => ({
-      name: configNames[key] ?? key,
-      value: withUnits(value, lower.get(`${key}units`)),
-    }))
+  return Object.entries(config).map(([key, value]) => {
+    const k = key.toLowerCase()
+    const pct = percentKeys[k]
+    if (pct) return { name: pct.name, value: `${value}% of ${pct.of}` }
+    return { name: configNames[k] ?? key, value: `${value}` }
+  })
 }

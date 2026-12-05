@@ -32,8 +32,7 @@
             "interval": "10s",
             "duration": "5s",
             "config": {
-                "memory": 40,
-                "memoryUnits": "MB"
+                "memory": "40Mi"
             }
         },
         "highCpu": {
@@ -41,8 +40,7 @@
             "interval": "120s",
             "duration": "30s",
             "config": {
-                "cpu": 500,
-                "cpuUnits": "M"
+                "cpu": "500m"
             }
         },
         "delayReady": {
