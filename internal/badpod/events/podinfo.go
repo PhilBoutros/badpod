@@ -4,7 +4,44 @@ import (
 	"net"
 	"os"
 	"strings"
+	"time"
+
+	"github.com/PhilBoutros/badpod/internal/version"
 )
+
+// Environment variables for the pod's details. Only the node name is needed;
+// the others override what BadPod discovers for itself.
+const (
+	EnvPodName   = "BADPOD_NAME"      // optional override
+	EnvNamespace = "BADPOD_NAMESPACE" // optional override
+	EnvNodeName  = "BADPOD_NODE_NAME"
+	EnvPodIP     = "BADPOD_POD_IP" // optional override
+)
+
+// PodInfo identifies the BadPod pod that sent an event.
+type PodInfo struct {
+	Name      string    `json:"name"`
+	Namespace string    `json:"namespace,omitempty"`
+	Node      string    `json:"node,omitempty"`
+	IP        string    `json:"ip,omitempty"`
+	Version   string    `json:"version,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitzero"` // BadPod process start
+}
+
+// discoverPod works out this pod's details. Name, namespace and IP are
+// discovered, and the environment variables only override them. The node
+// name can't be discovered without the Kubernetes API, so it comes from the
+// downward API in BADPOD_NODE_NAME.
+func discoverPod() PodInfo {
+	return PodInfo{
+		Name:      envOr(EnvPodName, podName),
+		Namespace: envOr(EnvNamespace, podNamespace),
+		Node:      os.Getenv(EnvNodeName),
+		IP:        envOr(EnvPodIP, podIP),
+		Version:   version.Version,
+		StartedAt: time.Now().UTC(),
+	}
+}
 
 // namespaceFile is where Kubernetes mounts the pod's namespace along with its
 // service account token. Tests point it elsewhere.

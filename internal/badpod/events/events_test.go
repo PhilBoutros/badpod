@@ -87,10 +87,8 @@ func TestEmitSyncGivesUpAfterTimeout(t *testing.T) {
 }
 
 func TestHelloAndHeartbeatCarryBads(t *testing.T) {
-	SetBadsProvider(func() []BadInfo { return []BadInfo{{Name: "highCpu", State: StateBad}} })
-	defer SetBadsProvider(nil)
-
 	s := NewSender("http://127.0.0.1:1", PodInfo{Name: "p", Version: "v1"})
+	s.bads = func() []BadInfo { return []BadInfo{{Name: "highCpu", State: StateBad}} }
 	for _, typ := range []string{Hello, Heartbeat} {
 		e := s.stamp(Event{Type: typ})
 		if e.Bads == nil || len(*e.Bads) != 1 || (*e.Bads)[0].Name != "highCpu" {

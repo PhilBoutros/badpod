@@ -61,3 +61,21 @@ func TestEnvOverrides(t *testing.T) {
 		t.Fatalf("got %q, want discovered", got)
 	}
 }
+
+func TestDiscoverPod(t *testing.T) {
+	t.Setenv(EnvPodName, "badpod-1")
+	t.Setenv(EnvNamespace, "ns")
+	t.Setenv(EnvNodeName, "node-1")
+	t.Setenv(EnvPodIP, "10.0.0.7")
+	p := discoverPod()
+	if p.Name != "badpod-1" || p.Namespace != "ns" || p.Node != "node-1" || p.IP != "10.0.0.7" || p.StartedAt.IsZero() {
+		t.Fatalf("discoverPod() = %+v", p)
+	}
+
+	// Without the overrides the name is the hostname.
+	t.Setenv(EnvPodName, "")
+	host, _ := os.Hostname()
+	if got := discoverPod().Name; got != host {
+		t.Fatalf("name = %q, want the hostname %q", got, host)
+	}
+}

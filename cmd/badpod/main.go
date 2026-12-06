@@ -24,8 +24,7 @@ func main() {
 	// Start events before the config is read, so they are ready before any
 	// bad can fire. Every event is logged; hello and heartbeat also carry the
 	// status of every enabled bad to the dashboard.
-	events.SetBadsProvider(bads.Snapshot)
-	events.Start()
+	events.Start(bads.Snapshot)
 	events.Emit(events.Event{Type: events.Hello})
 
 	config.ReadConfig()

@@ -15,28 +15,24 @@ import (
 )
 
 // captureLog sends log lines to a buffer at the given level, and puts the
-// global logger, level and sender back afterwards.
+// global logger, level and state back afterwards.
 func captureLog(t *testing.T, level zerolog.Level) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
 	oldLogger, oldLevel := log.Logger, zerolog.GlobalLevel()
 	log.Logger = zerolog.New(&buf)
 	zerolog.SetGlobalLevel(level)
-	defaultMu.Lock()
-	oldSender, oldPod, oldURL := defaultSender, thisPod, dashboardURL
-	defaultMu.Unlock()
+	old := current.Load()
 	t.Cleanup(func() {
 		log.Logger = oldLogger
 		zerolog.SetGlobalLevel(oldLevel)
-		setSender(oldSender, oldPod, oldURL)
+		current.Store(old)
 	})
 	return &buf
 }
 
-func setSender(s *Sender, pod PodInfo, url string) {
-	defaultMu.Lock()
-	defaultSender, thisPod, dashboardURL = s, pod, url
-	defaultMu.Unlock()
+func setState(s *Sender, pod PodInfo) {
+	current.Store(&state{pod: pod, sender: s})
 }
 
 func lines(t *testing.T, buf *bytes.Buffer) []map[string]any {
@@ -61,7 +57,7 @@ var testBad = BadInfo{Name: "highCpu", DisplayName: "High CPU", Kind: KindTimed,
 
 func TestEveryRouteLogsOneStandardLine(t *testing.T) {
 	buf := captureLog(t, zerolog.DebugLevel)
-	setSender(nil, PodInfo{Name: "badpod-1", Namespace: "ns", Version: "v2"}, "")
+	setState(nil, PodInfo{Name: "badpod-1", Namespace: "ns", Version: "v2"})
 
 	wantLevel := map[Level]string{LevelDebug: "debug", LevelInfo: "info", LevelWarn: "warn", LevelError: "error"}
 	for typ, r := range routes {
@@ -101,7 +97,7 @@ func TestEveryRouteLogsOneStandardLine(t *testing.T) {
 
 func TestBadLineFields(t *testing.T) {
 	buf := captureLog(t, zerolog.DebugLevel)
-	setSender(nil, PodInfo{}, "")
+	setState(nil, PodInfo{})
 
 	b := testBad
 	Emit(Event{Type: BadStarted, Bad: &b})
@@ -139,7 +135,7 @@ func TestBadLineFields(t *testing.T) {
 
 func TestConfiguredIsDebugWhenOff(t *testing.T) {
 	buf := captureLog(t, zerolog.DebugLevel)
-	setSender(nil, PodInfo{}, "")
+	setState(nil, PodInfo{})
 
 	on := BadInfo{Name: "highCpu", DisplayName: "High CPU", Kind: KindTimed, Chance: 10, Interval: "5s",
 		Duration: "10s", State: StateIdle, Config: map[string]any{"cpu": "500m"}}
@@ -162,7 +158,7 @@ func TestConfiguredIsDebugWhenOff(t *testing.T) {
 
 func TestNoteUsesItsOwnLevelAndFields(t *testing.T) {
 	buf := captureLog(t, zerolog.DebugLevel)
-	setSender(nil, PodInfo{}, "")
+	setState(nil, PodInfo{})
 
 	b := BadInfo{Name: "highMemory", DisplayName: "High Memory", Kind: KindTimed}
 	e := Event{Type: BadNote, Bad: &b, Level: LevelWarn, Message: "couldn't allocate memory",
@@ -184,7 +180,8 @@ func TestNoteUsesItsOwnLevelAndFields(t *testing.T) {
 
 func TestPodLinesCarryPodFields(t *testing.T) {
 	buf := captureLog(t, zerolog.InfoLevel)
-	setSender(nil, PodInfo{Name: "badpod-1", Namespace: "ns", Node: "n1", IP: "10.0.0.1", Version: "v2"}, "http://dash/api/events")
+	pod := PodInfo{Name: "badpod-1", Namespace: "ns", Node: "n1", IP: "10.0.0.1", Version: "v2"}
+	setState(NewSender("http://dash", pod), pod) // nothing drains its queue
 
 	Emit(Event{Type: Hello})
 	l := lines(t, buf)[0]
@@ -201,7 +198,7 @@ func TestPodLinesCarryPodFields(t *testing.T) {
 func TestOnlyDashboardTypesAreSent(t *testing.T) {
 	captureLog(t, zerolog.DebugLevel)
 	s := NewSender("http://127.0.0.1:1", PodInfo{Name: "p"}) // nothing drains the queue
-	setSender(s, PodInfo{Name: "p"}, s.url)
+	setState(s, PodInfo{Name: "p"})
 
 	var want []string
 	for typ, r := range routes {
@@ -225,7 +222,7 @@ func TestOnlyDashboardTypesAreSent(t *testing.T) {
 
 func TestUnknownTypeIsLoggedAsWarning(t *testing.T) {
 	buf := captureLog(t, zerolog.InfoLevel)
-	setSender(nil, PodInfo{}, "")
+	setState(nil, PodInfo{})
 	Emit(Event{Type: "no.such.type"})
 	if l := lines(t, buf); len(l) != 1 || l[0]["level"] != "warn" || l[0]["event"] != "no.such.type" {
 		t.Errorf("unknown type logged %v", l)
@@ -243,7 +240,7 @@ func TestLogLevelNeverStopsTheDashboard(t *testing.T) {
 	defer srv.Close()
 	s := NewSender(srv.URL, PodInfo{Name: "p"})
 	go s.run()
-	setSender(s, PodInfo{Name: "p"}, s.url)
+	setState(s, PodInfo{Name: "p"})
 
 	b := testBad
 	Emit(Event{Type: BadStarted, Bad: &b})
@@ -262,7 +259,7 @@ func TestLogLevelNeverStopsTheDashboard(t *testing.T) {
 
 func TestSetLogLevel(t *testing.T) {
 	buf := captureLog(t, zerolog.InfoLevel)
-	setSender(nil, PodInfo{}, "")
+	setState(nil, PodInfo{})
 	for in, want := range map[string]zerolog.Level{
 		"DEBUG": zerolog.DebugLevel, "warn": zerolog.WarnLevel, "ERROR": zerolog.ErrorLevel, "nonsense": zerolog.InfoLevel,
 	} {
