@@ -33,10 +33,10 @@ const (
 
 const (
 	EnvDashboardURL = "BADPOD_DASHBOARD_URL"
-	EnvPodName      = "BADPOD_NAME"
-	EnvNamespace    = "BADPOD_NAMESPACE"
+	EnvPodName      = "BADPOD_NAME"      // optional override
+	EnvNamespace    = "BADPOD_NAMESPACE" // optional override
 	EnvNodeName     = "BADPOD_NODE_NAME"
-	EnvPodIP        = "BADPOD_POD_IP"
+	EnvPodIP        = "BADPOD_POD_IP" // optional override
 
 	eventsPath  = "/api/events"
 	bufferSize  = 256
@@ -160,15 +160,15 @@ func NewSender(baseURL string, pod PodInfo) *Sender {
 // BADPOD_DASHBOARD_URL is unset.
 func Start() {
 	pod := PodInfo{
-		Name:      os.Getenv(EnvPodName),
-		Namespace: os.Getenv(EnvNamespace),
+		// Name, namespace and IP are discovered (see podinfo.go); the
+		// variables only override them. The node name can't be discovered
+		// without the Kubernetes API, so it comes from the downward API.
+		Name:      envOr(EnvPodName, podName),
+		Namespace: envOr(EnvNamespace, podNamespace),
 		Node:      os.Getenv(EnvNodeName),
-		IP:        os.Getenv(EnvPodIP),
+		IP:        envOr(EnvPodIP, podIP),
 		Version:   version.Version,
 		StartedAt: time.Now().UTC(),
-	}
-	if pod.Name == "" {
-		pod.Name, _ = os.Hostname()
 	}
 
 	s := NewSender(os.Getenv(EnvDashboardURL), pod)

@@ -129,22 +129,12 @@ spec:
             memory: "64Mi"
             cpu: 1.0
         env:
-        - name: BADPOD_NAME
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.name
-        - name: BADPOD_NAMESPACE
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.namespace
+        # BadPod discovers its pod name, namespace and IP itself; only the
+        # node name has to be passed in.
         - name: BADPOD_NODE_NAME
           valueFrom:
             fieldRef:
               fieldPath: spec.nodeName
-        - name: BADPOD_POD_IP
-          valueFrom:
-            fieldRef:
-              fieldPath: status.podIP
         - name: BADPOD_DASHBOARD_URL
           value: http://badpod-dashboard.badpod-ns.svc:8090
         - name: BADPOD_CPU_REQUEST
