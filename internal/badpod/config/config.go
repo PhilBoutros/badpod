@@ -4,15 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
+
 	"github.com/fsnotify/fsnotify"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 	viper "github.com/spf13/viper"
 )
 
 func init() {
-
-	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 
 	viper.SetConfigName("badpod-config")
 	viper.SetConfigType("json")
@@ -21,7 +19,7 @@ func init() {
 	viper.AddConfigPath("/etc/config/")
 
 	viper.OnConfigChange(func(e fsnotify.Event) {
-		log.Info().Msgf("Config file %s changed", e.Name)
+		events.Emit(events.Event{Type: events.ConfigChanged, Fields: map[string]any{"file": e.Name}})
 		callAllWatchers()
 	})
 	viper.WatchConfig()
@@ -43,7 +41,11 @@ func AddConfigWatcher(f func()) {
 	watchers = append(watchers, f)
 }
 
+// callAllWatchers applies the log level first, so every event the watchers
+// report (bad.configured and so on) is logged at the new level.
 func callAllWatchers() {
+	level, _ := GetString("general.logging.level", "INFO")
+	events.SetLogLevel(level)
 	for _, watcher := range watchers {
 		watcher()
 	}

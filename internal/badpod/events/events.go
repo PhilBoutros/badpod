@@ -1,6 +1,11 @@
-// Package events sends BadPod lifecycle and bad-behavior events to the
-// dashboard over HTTP. Sending is best-effort: it never blocks a bad, and it
-// is switched off entirely when BADPOD_DASHBOARD_URL is not set.
+// Package events is how BadPod reports everything that happens. Every event
+// type is listed in route.go, with a route that says whether it is logged, at
+// what level, and whether it is sent to the dashboard.
+//
+// Logging (log.go) follows general.logging.level and works with or without a
+// dashboard. Sending to the dashboard is best-effort over HTTP: it never
+// blocks a bad, it is never affected by the log level, and it is switched off
+// when BADPOD_DASHBOARD_URL is not set.
 package events
 
 import (
@@ -17,18 +22,6 @@ import (
 	"github.com/PhilBoutros/badpod/internal/version"
 
 	"github.com/rs/zerolog/log"
-)
-
-// Event types.
-const (
-	Hello       = "hello"
-	Heartbeat   = "heartbeat"
-	Goodbye     = "goodbye"
-	Crashing    = "crashing"
-	BadStarted  = "bad.started"
-	BadExtended = "bad.extended"
-	BadStopped  = "bad.stopped"
-	BadFired    = "bad.fired" // a one-shot bad did its thing
 )
 
 const (
@@ -105,10 +98,17 @@ type Event struct {
 	Pod      PodInfo   `json:"pod"`
 	Bad      *BadInfo  `json:"bad,omitempty"`
 	ExitCode *int      `json:"exitCode,omitempty"`
+	Reason   string    `json:"reason,omitempty"` // why BadPod is stopping (goodbye)
 
 	// Bads is every enabled bad, sent with hello and heartbeat. nil means
 	// "not included"; an empty list means no bads are enabled.
 	Bads *[]BadInfo `json:"bads,omitempty"`
+
+	// Log only, never sent. Level and Message are for bad.note; Fields are
+	// extra log fields for any event.
+	Level   Level          `json:"-"`
+	Message string         `json:"-"`
+	Fields  map[string]any `json:"-"`
 }
 
 // Sender posts events to one dashboard URL.
@@ -123,6 +123,8 @@ var (
 	defaultMu     sync.RWMutex
 	defaultSender *Sender
 	badsProvider  func() []BadInfo
+	thisPod       PodInfo // for log lines, with or without a dashboard
+	dashboardURL  string  // where events are sent, or ""
 
 	// changed is set when any bad's status changes, so the next heartbeat
 	// goes out early.
@@ -155,9 +157,8 @@ func NewSender(baseURL string, pod PodInfo) *Sender {
 	}
 }
 
-// Start configures the package-level sender from the environment and starts
-// the sender and heartbeat goroutines. It does nothing when
-// BADPOD_DASHBOARD_URL is unset.
+// Start works out this pod's details and, when BADPOD_DASHBOARD_URL is set,
+// starts the sender and heartbeat goroutines.
 func Start() {
 	pod := PodInfo{
 		// Name, namespace and IP are discovered (see podinfo.go); the
@@ -172,18 +173,19 @@ func Start() {
 	}
 
 	s := NewSender(os.Getenv(EnvDashboardURL), pod)
-	if s == nil {
-		log.Debug().Msgf("%s not set, dashboard events disabled", EnvDashboardURL)
-		return
-	}
 
 	defaultMu.Lock()
+	thisPod = pod
 	defaultSender = s
+	if s != nil {
+		dashboardURL = s.url
+	}
 	defaultMu.Unlock()
 
-	go s.run()
-	go s.heartbeat(heartbeatMinInterval, heartbeatInterval)
-	log.Info().Msgf("Sending dashboard events to %s", s.url)
+	if s != nil {
+		go s.run()
+		go s.heartbeat(heartbeatMinInterval, heartbeatInterval)
+	}
 }
 
 func current() *Sender {
@@ -192,12 +194,45 @@ func current() *Sender {
 	return defaultSender
 }
 
-// Emit queues an event on the package-level sender without blocking.
-func Emit(e Event) { current().Emit(e) }
+// Emit logs the event and, if its route says so, queues it for the dashboard
+// without blocking.
+func Emit(e Event) {
+	if toDashboard(e) {
+		current().Emit(e)
+	}
+}
 
-// EmitSync sends an event on the package-level sender and waits for it, up to
-// timeout. Use it just before the process exits.
-func EmitSync(e Event, timeout time.Duration) { current().EmitSync(e, timeout) }
+// EmitSync logs the event and, if its route says so, sends it to the
+// dashboard and waits, up to timeout. Use it just before the process exits.
+func EmitSync(e Event, timeout time.Duration) {
+	if toDashboard(e) {
+		current().EmitSync(e, timeout)
+	}
+}
+
+// toDashboard logs e and reports whether it goes to the dashboard.
+func toDashboard(e Event) bool {
+	if e.Time.IsZero() {
+		e.Time = time.Now().UTC()
+	}
+	defaultMu.RLock()
+	e.Pod = thisPod
+	if e.Type == Hello && dashboardURL != "" {
+		e.Fields = withField(e.Fields, "dashboard", dashboardURL)
+	}
+	defaultMu.RUnlock()
+	logEvent(e)
+	return routes[e.Type].dashboard
+}
+
+func withField(fields map[string]any, k string, v any) map[string]any {
+	out := make(map[string]any, len(fields)+1)
+	for fk, fv := range fields {
+		out[fk] = fv
+	}
+	out[k] = v
+	return out
+}
 
 // Emit queues an event without blocking. If the queue is full the event is
 // dropped. A nil Sender ignores events.

@@ -1,7 +1,6 @@
 package base
 
 import (
-	"fmt"
 	"math/rand"
 	"time"
 
@@ -61,14 +60,16 @@ func (b *TimedBad) state() string {
 	}
 }
 
-// refresh records the current status for dashboard snapshots.
-func (b *TimedBad) refresh() events.BadInfo {
-	return b.updateStatus(statusFields{
+func (b *TimedBad) fields() statusFields {
+	return statusFields{
 		state: b.state(), interval: b.Interval, duration: b.Duration,
 		badCount: b.BadCount, badLimit: b.BadLimit, chanceCount: b.ChanceCount, chanceLimit: b.ChanceLimit,
 		nextChance: b.nextChance, badUntil: b.badUntil,
-	})
+	}
 }
+
+// refresh records the current status for dashboard snapshots.
+func (b *TimedBad) refresh() events.BadInfo { return b.updateStatus(b.fields()) }
 
 func (b *TimedBad) emit(eventType string) {
 	status := b.refresh()
@@ -78,20 +79,7 @@ func (b *TimedBad) emit(eventType string) {
 // EmitCrashing tells the dashboard this bad is about to exit the process.
 func (b *TimedBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exitCode) }
 
-func (b *TimedBad) logBad() {
-	limit := ""
-	if b.BadLimit > 0 {
-		limit = fmt.Sprintf(", bad %d of %d", b.BadCount, b.BadLimit)
-	}
-	if b.currentlyBad {
-		b.LogInfo("triggered, bad duration extended%s", limit)
-	} else {
-		b.LogInfo("triggered, will start being bad%s", limit)
-	}
-}
-
 func (b *TimedBad) Go(ba TimedActor) {
-	b.LogDebug("Go called")
 	intervalTicker := time.NewTicker(maxDuration)
 	durationTimer := time.NewTimer(maxDuration)
 
@@ -111,7 +99,6 @@ func (b *TimedBad) Go(ba TimedActor) {
 			bh := u.behavior
 			b.Chance, b.Interval, b.Duration = bh.Chance, bh.Interval, bh.Duration
 			b.BadLimit, b.ChanceLimit, b.Config = bh.BadLimit, bh.ChanceLimit, bh.Config
-			b.LogInfo("got new config: %+v", bh)
 			b.setConfigError(u.err)
 			b.verify(ba)
 			if b.configError != "" && b.currentlyBad {
@@ -126,23 +113,22 @@ func (b *TimedBad) Go(ba TimedActor) {
 				b.nextChance = time.Time{}
 			}
 			b.refresh()
+			b.configured(b.fields())
 
 		case now := <-intervalTicker.C:
 			b.ChanceCount++
 			b.nextChance = now.Add(b.Interval)
 
 			if !b.disabled() {
-				if b.ChanceLimit > 0 {
-					b.LogInfo("interval reached, chance %d of %d", b.ChanceCount, b.ChanceLimit)
-				} else {
-					b.LogInfo("interval reached")
-				}
-				if rand.Intn(100) < b.Chance {
+				hit := rand.Intn(100) < b.Chance
+				if hit {
 					b.BadCount++
 					// Set before the events below, so they carry it. A hit
 					// while already bad extends the time left.
 					b.badUntil = time.Now().Add(b.Duration)
-					b.logBad()
+				}
+				b.chanceRolled(hit, b.fields())
+				if hit {
 					if !b.currentlyBad {
 						b.currentlyBad = true
 						b.markStarted()
@@ -163,7 +149,6 @@ func (b *TimedBad) Go(ba TimedActor) {
 
 		case <-durationTimer.C:
 			if b.currentlyBad {
-				b.LogInfo("duration reached, will start being good")
 				stopBeingBad()
 			}
 		}

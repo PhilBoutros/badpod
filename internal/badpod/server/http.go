@@ -8,10 +8,9 @@ import (
 
 	"github.com/PhilBoutros/badpod/internal/badpod/bads"
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
 
 	mux "github.com/gorilla/mux"
-
-	"github.com/rs/zerolog/log"
 )
 
 const DEFAULT_ROOT_RESPONSE = `BadPod is running!`
@@ -39,7 +38,7 @@ func onConfigChange() {
 
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Debug().Msgf("Processing a %s request for %s", r.Method, r.RequestURI)
+		events.Emit(events.Event{Type: events.HTTPRequest, Fields: map[string]any{"method": r.Method, "path": r.RequestURI}})
 		next.ServeHTTP(w, r)
 	})
 }
@@ -51,7 +50,7 @@ func ServerHttp() {
 	r := mux.NewRouter()
 	r.Use(loggingMiddleware)
 
-	log.Info().Msgf("BadPod listening for HTTP on port %s", port)
+	events.Emit(events.Event{Type: events.ServerListening, Fields: map[string]any{"port": port}})
 
 	r.HandleFunc("/", handleRoot).Methods("GET")
 	r.HandleFunc("/info", handleInfo).Methods("GET")

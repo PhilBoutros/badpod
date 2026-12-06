@@ -7,16 +7,9 @@ import (
 
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
-
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 const maxDuration time.Duration = 1<<63 - 1
-
-func init() {
-	zerolog.SetGlobalLevel(zerolog.InfoLevel)
-}
 
 // BadActor is what the registry (package bads) needs from every bad.
 type BadActor interface {
@@ -85,7 +78,7 @@ func readSettings(key string) any {
 }
 
 // setConfigError records why the settings were rejected ("" clears it) and
-// turns the bad off. It logs the problem at ERROR.
+// turns the bad off, reporting it as bad.misconfigured.
 func (base *BaseBad) setConfigError(err error) {
 	if err == nil {
 		base.configError = ""
@@ -93,7 +86,46 @@ func (base *BaseBad) setConfigError(err error) {
 	}
 	base.configError = err.Error()
 	base.Chance = 0
-	base.LogError("misconfigured, disabled: %s", base.configError)
+	b := base.ident()
+	b.ConfigError = base.configError
+	events.Emit(events.Event{Type: events.BadMisconfigured, Bad: &b})
+}
+
+// configured reports accepted settings as bad.configured, with the status
+// fields f. Call it after verify; it does nothing for a misconfigured bad,
+// which setConfigError has reported already.
+func (base *BaseBad) configured(f statusFields) {
+	if base.configError != "" {
+		return
+	}
+	b := base.info(f)
+	events.Emit(events.Event{Type: events.BadConfigured, Bad: &b})
+}
+
+// chanceRolled reports a roll of the chance as bad.chance, with the status
+// fields f after the roll.
+func (base *BaseBad) chanceRolled(hit bool, f statusFields) {
+	b := base.info(f)
+	events.Emit(events.Event{Type: events.BadChance, Bad: &b, Fields: map[string]any{"hit": hit}})
+}
+
+// ident is the part of a status that names the bad.
+func (base *BaseBad) ident() events.BadInfo {
+	return events.BadInfo{Name: base.name, DisplayName: base.displayName, Kind: base.kind}
+}
+
+// Note reports something only this bad knows, as bad.note: msg is a short
+// fixed text, and the values go in fields. Safe to call from any goroutine.
+func (base *BaseBad) Note(level events.Level, msg string, fields map[string]any) {
+	b := base.ident()
+	events.Emit(events.Event{Type: events.BadNote, Bad: &b, Level: level, Message: msg, Fields: fields})
+}
+
+// Target reports the amount this bad will aim for, such as "500m" or "40Mi",
+// as bad.target.
+func (base *BaseBad) Target(target string) {
+	b := base.ident()
+	events.Emit(events.Event{Type: events.BadTarget, Bad: &b, Fields: map[string]any{"target": target}})
 }
 
 // verify runs the concrete bad's Verify when the bad is enabled.
@@ -111,9 +143,8 @@ type statusFields struct {
 	nextChance, badUntil                         time.Time
 }
 
-// updateStatus records this bad's current status, tells the event sender it
-// changed, and returns a copy. Only the bad's own goroutine calls it.
-func (base *BaseBad) updateStatus(f statusFields) events.BadInfo {
+// info builds this bad's status from f, without recording it.
+func (base *BaseBad) info(f statusFields) events.BadInfo {
 	info := events.BadInfo{
 		Name:        base.name,
 		DisplayName: base.displayName,
@@ -140,6 +171,13 @@ func (base *BaseBad) updateStatus(f statusFields) events.BadInfo {
 	if len(base.Config) > 0 {
 		info.Config = maps.Clone(base.Config)
 	}
+	return info
+}
+
+// updateStatus records this bad's current status, tells the event sender it
+// changed, and returns a copy. Only the bad's own goroutine calls it.
+func (base *BaseBad) updateStatus(f statusFields) events.BadInfo {
+	info := base.info(f)
 
 	base.statusMu.Lock()
 	info.LastStarted, info.LastStopped = base.status.LastStarted, base.status.LastStopped
@@ -191,19 +229,3 @@ func emitCrashing(status events.BadInfo, exitCode int) {
 
 // crashTimeout bounds how long a crashing bad waits to tell the dashboard.
 const crashTimeout = time.Second
-
-func (base *BaseBad) LogDebug(format string, v ...interface{}) {
-	log.Debug().Msgf(base.displayName+" - "+format, v...)
-}
-
-func (base *BaseBad) LogInfo(format string, v ...interface{}) {
-	log.Info().Msgf(base.displayName+" - "+format, v...)
-}
-
-func (base *BaseBad) LogWarn(format string, v ...interface{}) {
-	log.Warn().Msgf(base.displayName+" - "+format, v...)
-}
-
-func (base *BaseBad) LogError(format string, v ...interface{}) {
-	log.Error().Msgf(base.displayName+" - "+format, v...)
-}

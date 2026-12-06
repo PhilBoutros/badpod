@@ -54,19 +54,20 @@ func (b *OneShotBad) state() string {
 }
 
 // refresh records the current status for dashboard snapshots.
-func (b *OneShotBad) refresh() events.BadInfo {
-	return b.updateStatus(statusFields{
+func (b *OneShotBad) refresh() events.BadInfo { return b.updateStatus(b.fields()) }
+
+func (b *OneShotBad) fields() statusFields {
+	return statusFields{
 		state: b.state(), interval: b.Interval,
 		badCount: b.BadCount, badLimit: b.BadLimit, chanceCount: b.ChanceCount, chanceLimit: b.ChanceLimit,
 		nextChance: b.nextChance,
-	})
+	}
 }
 
 // EmitCrashing tells the dashboard this bad is about to exit the process.
 func (b *OneShotBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exitCode) }
 
 func (b *OneShotBad) Go(ba OneShotActor) {
-	b.LogDebug("Go called")
 	intervalTicker := time.NewTicker(maxDuration)
 
 	for {
@@ -74,7 +75,6 @@ func (b *OneShotBad) Go(ba OneShotActor) {
 		case u := <-b.ch:
 			bh := u.behavior
 			b.Chance, b.Interval, b.BadLimit, b.ChanceLimit, b.Config = bh.Chance, bh.Interval, bh.BadLimit, bh.ChanceLimit, bh.Config
-			b.LogInfo("got new config: %+v", bh)
 			b.setConfigError(u.err)
 			b.verify(ba)
 
@@ -86,18 +86,21 @@ func (b *OneShotBad) Go(ba OneShotActor) {
 				b.nextChance = time.Time{}
 			}
 			b.refresh()
+			b.configured(b.fields())
 
 		case now := <-intervalTicker.C:
 			b.ChanceCount++
 			b.nextChance = now.Add(b.Interval)
 
-			if !b.disabled() && rand.Intn(100) < b.Chance {
-				b.BadCount++
-				if b.BadLimit > 0 {
-					b.LogInfo("triggered, bad %d of %d", b.BadCount, b.BadLimit)
-				} else {
-					b.LogInfo("triggered")
+			hit := false
+			if !b.disabled() {
+				hit = rand.Intn(100) < b.Chance
+				if hit {
+					b.BadCount++
 				}
+				b.chanceRolled(hit, b.fields())
+			}
+			if hit {
 				if b.disabled() {
 					intervalTicker.Reset(maxDuration)
 					b.nextChance = time.Time{}

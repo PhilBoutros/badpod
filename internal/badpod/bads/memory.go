@@ -2,8 +2,8 @@ package bads
 
 import (
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
 
-	"github.com/inhies/go-bytesize"
 	"golang.org/x/sys/unix"
 )
 
@@ -45,7 +45,7 @@ func (hm *highMemory) Verify() error {
 		return err
 	}
 
-	hm.LogInfo("memory target is %s", formatBytes(bytes))
+	hm.Target(formatBytes(bytes))
 	hm.targetBytes = int(bytes)
 
 	return nil
@@ -58,26 +58,27 @@ func (hm *highMemory) BeBad() {
 	current, err := getCurrentMemory()
 
 	if err != nil {
-		hm.LogWarn("unable to retrieve the current memory usage, %s", err)
+		hm.Note(events.LevelWarn, "couldn't read memory usage", map[string]any{"error": err.Error()})
 		return
 	}
 
 	delta := hm.targetBytes - current
 
 	if delta <= 0 {
-		hm.LogWarn("memory usage already above the target of %d", hm.targetBytes)
+		hm.Note(events.LevelWarn, "memory usage already above target", map[string]any{
+			"memory": formatBytes(int64(current)), "target": formatBytes(int64(hm.targetBytes)),
+		})
 		return
 	}
 
-	deltaBs := bytesize.New(float64(delta))
-	targetBs := bytesize.New(float64(hm.targetBytes))
-
-	hm.LogInfo("allocating additional %s to achieve a target of %s", deltaBs, targetBs)
+	hm.Note(events.LevelInfo, "allocating memory", map[string]any{
+		"allocate": formatBytes(int64(delta)), "target": formatBytes(int64(hm.targetBytes)),
+	})
 
 	data, err := unix.Mmap(-1, 0, delta, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_PRIVATE|unix.MAP_ANONYMOUS)
 
 	if err != nil {
-		hm.LogWarn("error allocating using mmap - %s", err)
+		hm.Note(events.LevelWarn, "couldn't allocate memory", map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -90,7 +91,7 @@ func (hm *highMemory) BeBad() {
 }
 
 func (hm *highMemory) BeGood() {
-	hm.LogInfo("freeing additional bytes")
+	hm.Note(events.LevelInfo, "freeing memory", nil)
 	if hm.dataAllocated {
 		unix.Munmap(hm.data)
 		hm.dataAllocated = false

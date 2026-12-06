@@ -7,7 +7,6 @@ toolchain go1.27.4
 require (
 	github.com/fsnotify/fsnotify v1.7.0
 	github.com/gorilla/mux v1.8.1
-	github.com/inhies/go-bytesize v0.0.0-20220417184213-4913239db9cf
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/rs/zerolog v1.32.0
 	github.com/spf13/viper v1.18.2

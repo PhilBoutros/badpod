@@ -73,8 +73,7 @@ func (b *StartupBad) state() string {
 	}
 }
 
-// refresh records the current status for dashboard snapshots.
-func (b *StartupBad) refresh() events.BadInfo {
+func (b *StartupBad) fields() statusFields {
 	f := statusFields{state: b.state(), duration: b.Duration, badUntil: b.badUntil}
 	if b.triggered {
 		f.badCount = 1
@@ -82,8 +81,11 @@ func (b *StartupBad) refresh() events.BadInfo {
 	if b.done {
 		f.chanceCount = 1
 	}
-	return b.updateStatus(f)
+	return f
 }
+
+// refresh records the current status for dashboard snapshots.
+func (b *StartupBad) refresh() events.BadInfo { return b.updateStatus(b.fields()) }
 
 func (b *StartupBad) emit(eventType string) {
 	status := b.refresh()
@@ -96,7 +98,6 @@ func (b *StartupBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exit
 // Go runs the bad. ba must also have BeGood unless this is the one-shot
 // variant.
 func (b *StartupBad) Go(ba OneShotActor) {
-	b.LogDebug("Go called")
 	beGood := func() {
 		if g, ok := ba.(TimedActor); ok {
 			g.BeGood()
@@ -108,7 +109,6 @@ func (b *StartupBad) Go(ba OneShotActor) {
 		select {
 		case u := <-b.ch:
 			b.Chance, b.Duration, b.Config = u.chance, u.duration, u.config
-			b.LogInfo("got new config: chance %d, duration %s, config %v", u.chance, u.duration, u.config)
 			b.setConfigError(u.err)
 			b.verify(ba)
 			if b.configError != "" && b.currentlyBad {
@@ -118,12 +118,18 @@ func (b *StartupBad) Go(ba OneShotActor) {
 				beGood()
 			}
 
+			b.configured(b.fields())
+
 			// Roll once, on the first settings. A misconfigured bad counts
 			// as a miss, so BeGood still runs (e.g. the pod becomes ready).
 			if !b.done {
 				b.done = true
-				if b.configError == "" && rand.Intn(100) < b.Chance {
-					b.triggered = true
+				hit := b.configError == "" && rand.Intn(100) < b.Chance
+				if b.configError == "" {
+					b.triggered = hit
+					b.chanceRolled(hit, b.fields())
+				}
+				if hit {
 					b.markStarted()
 					if b.oneShot {
 						b.emit(events.BadFired)
@@ -143,7 +149,6 @@ func (b *StartupBad) Go(ba OneShotActor) {
 
 		case <-durationTimer.C:
 			if b.currentlyBad {
-				b.LogInfo("duration reached, will start being good")
 				b.currentlyBad, b.badUntil = false, time.Time{}
 				b.markStopped()
 				b.emit(events.BadStopped)

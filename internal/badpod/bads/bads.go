@@ -6,8 +6,6 @@ import (
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
-
-	"github.com/rs/zerolog/log"
 )
 
 var Bads map[string]base.BadActor = make(map[string]base.BadActor)
@@ -21,10 +19,13 @@ func addBad(ba base.BadActor) {
 }
 
 func StartAll() {
-	for _, bad := range Bads {
-		log.Info().Msgf("Starting bad behavior %s", bad.DisplayName())
+	names := make([]string, 0, len(Bads))
+	for name, bad := range Bads {
+		names = append(names, name)
 		go bad.Go()
 	}
+	sort.Strings(names)
+	events.Emit(events.Event{Type: events.BadsStarting, Fields: map[string]any{"bads": names}})
 }
 
 // Snapshot returns the status of every enabled (chance above 0) or

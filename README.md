@@ -87,6 +87,18 @@ When using the Configmap method, updating the Configmap will update all the norm
         }
     }
 
+### Logging Level
+**JSON key:** `logging.level`  
+**Type:** String: `DEBUG`, `INFO`, `WARN` or `ERROR` (default `INFO`)  
+**Description:** The lowest level BadPod writes to its log. It only affects the log, never what the dashboard receives. See [Logs](#logs).  
+**Example:** 
+
+    "general": {
+        "logging": {
+            "level": "DEBUG"
+        }
+    }
+
 ## Generic Bad Behavior Parameters
 Each bad is one of three types, and each type accepts only the parameters it uses:
 
@@ -227,7 +239,9 @@ This Bad causes an JSON formatted error to be logged to the console
 **Parameters:** chance, interval, chanceLimit, badLimit, config  
 **Extra Config:**  
 `message`  
-&nbsp;a string to return as the message value of the JSON log 
+&nbsp;a string to return as the message value of the JSON log  
+**Notes:**  
+This line is BadPod's output rather than a report, so it doesn't follow the [standard log line](#logs): it is `{"level":"error","errorCount":1,"time":"…","message":"<message>"}`.
 
 ## Consume memory
 This Bad consumes a fixed amount of memory  
@@ -291,6 +305,35 @@ Once, 2 hours after startup, BadPod will consume 1.25 CPUs for 24 hours.
             "cpu": "1250m"
         }
     }
+
+# Logs
+Everything BadPod reports is an event, such as a bad starting, a config change or the HTTP server starting to listen. Each event is written to the log as one JSON line, at a level set per event type. Some events are also sent to the [dashboard](#dashboard). The log level setting never changes what the dashboard receives.
+
+Every line has the same shape:
+- `event`: the event type, the stable thing to filter or alert on
+- `message`: a short fixed text, starting with the bad's name (`High CPU: started being bad`) or with `BadPod:`
+- the values as separate fields, named as in the dashboard's events: `bad`, `kind`, `state`, `badCount`, `badLimit`, `chanceCount`, `chanceLimit`, `badUntil`, `configError`, `target` and so on
+
+```json
+{"level":"info","event":"bad.started","bad":"highCpu","kind":"timed","state":"bad","badCount":1,"badLimit":3,"chanceCount":4,"badUntil":"…","time":"…","message":"High CPU: started being bad"}
+```
+
+| Event | Level | Sent to the dashboard | When |
+|---|---|---|---|
+| `hello` | INFO | yes | BadPod started (with `pod`, `namespace`, `node`, `ip`, `version`) |
+| `goodbye` | INFO | yes | BadPod is stopping (with `reason`) |
+| `crashing` | WARN | yes | a crash bad is about to exit the process (with `exitCode`) |
+| `bad.started`, `bad.extended`, `bad.stopped` | INFO | yes | a Timed or Startup bad started being bad, had its time extended, or stopped |
+| `bad.fired` | INFO | yes | a One-Shot bad, or Crash on startup, did its thing |
+| `heartbeat` | not logged | yes | every few seconds, the status of every bad |
+| `bad.configured` | INFO, or DEBUG for a bad that is off | no | a bad accepted its settings |
+| `bad.misconfigured` | ERROR | no | a bad rejected its settings and is off (with `configError`) |
+| `bad.chance` | DEBUG | no | a bad rolled its chance (with `hit`) |
+| `bad.target` | INFO | no | High CPU or High Memory worked out its target |
+| `bad.note` | varies | no | something only one bad knows, such as High Memory allocating memory |
+| `bads.starting`, `config.changed`, `logging.level`, `server.listening`, `http.request` | DEBUG or INFO | no | BadPod itself |
+
+The [Log error](#log-error) bad's line is the exception: it is the bad's output, so it keeps its own format.
 
 # Development
 ## Repository layout

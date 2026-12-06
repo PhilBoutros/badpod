@@ -2,6 +2,7 @@ package bads
 
 import (
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
 )
 
 type testBad struct {
@@ -29,11 +30,11 @@ func (tb *testBad) BeBad() {
 	current, err := getCurrentMemory()
 
 	if err != nil {
-		tb.LogWarn("unable to retrieve the current memory usage, %s", err)
+		tb.Note(events.LevelWarn, "couldn't read memory usage", map[string]any{"error": err.Error()})
 		return
 	}
 
-	tb.LogInfo("Current memory is %d", current)
+	tb.Note(events.LevelInfo, "current memory", map[string]any{"memory": formatBytes(int64(current))})
 }
 
 func (tb *testBad) BeGood() {

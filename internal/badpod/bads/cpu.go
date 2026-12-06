@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
 )
 
 type highCpu struct {
@@ -51,7 +52,7 @@ func (hc *highCpu) Verify() error {
 		return err
 	}
 
-	hc.LogInfo("CPU target is %s", formatMillicores(millicores))
+	hc.Target(formatMillicores(millicores))
 	hc.targetMillicores = int(millicores)
 	return nil
 }
@@ -98,7 +99,7 @@ func monitorCpu(target int, hc *highCpu) {
 	run := TOTAL * time.Duration(perGoRoutineTarget) / 1000
 	sleep := TOTAL - run
 
-	hc.LogDebug("Inital values - Gorountine Count: %d, Run: %v, Sleep: %v", goRoutineCount, run, sleep)
+	hc.Note(events.LevelDebug, "starting CPU load", map[string]any{"goroutines": goRoutineCount, "run": run.String(), "sleep": sleep.String()})
 
 	// Make a channel for each CPU generator
 	// and start each one
@@ -146,7 +147,10 @@ func monitorCpu(target int, hc *highCpu) {
 						sleep = min(sleep+STEP, TOTAL)
 					}
 
-					hc.LogDebug("Average CPU %dm, Delta CPU: %dm, Run: %v, Sleep: %v", avgCpu, deltaCpu, run, sleep)
+					hc.Note(events.LevelDebug, "adjusting CPU load", map[string]any{
+						"averageCpu": formatMillicores(int64(avgCpu)), "deltaCpu": formatMillicores(int64(deltaCpu)),
+						"run": run.String(), "sleep": sleep.String(),
+					})
 
 					for i := 0; i < len(chs); i++ {
 						chs[i] <- loadParams{
@@ -157,7 +161,9 @@ func monitorCpu(target int, hc *highCpu) {
 					}
 
 				} else {
-					hc.LogDebug("Average CPU %dm, Delta CPU: %dm", avgCpu, deltaCpu)
+					hc.Note(events.LevelDebug, "CPU load on target", map[string]any{
+						"averageCpu": formatMillicores(int64(avgCpu)), "deltaCpu": formatMillicores(int64(deltaCpu)),
+					})
 				}
 
 				tc.start()
