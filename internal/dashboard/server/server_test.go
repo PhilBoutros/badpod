@@ -5,14 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/PhilBoutros/badpod/internal/badpod/events"
 	"github.com/PhilBoutros/badpod/internal/dashboard/hub"
 	"github.com/PhilBoutros/badpod/internal/dashboard/pods"
 )
@@ -221,5 +224,39 @@ func TestFrontend(t *testing.T) {
 	}
 	if rec := get(s, "/healthz"); rec.Code != http.StatusOK {
 		t.Errorf("/healthz: status %d", rec.Code)
+	}
+}
+
+// Pods are only added here, so every list a browser gets must have at least
+// as many pods as the one before. Without publishMu an older list could be
+// published after a newer one.
+func TestPublishedPodListsNeverGoBackwards(t *testing.T) {
+	s := newServer(nil)
+	s.Hub = hub.New(4096)
+	sub := s.Hub.Subscribe()
+
+	const n = 200
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.Pods.Record(events.Event{Type: events.Hello, Pod: events.PodInfo{Name: fmt.Sprintf("badpod-%d", i)}})
+			s.PublishPods()
+		}()
+	}
+	wg.Wait()
+
+	last := 0
+	for range n {
+		m := <-sub.C
+		var list []pods.Pod
+		if err := json.Unmarshal(m.Data, &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list) < last {
+			t.Fatalf("got a list of %d pods after one of %d", len(list), last)
+		}
+		last = len(list)
 	}
 }

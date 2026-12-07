@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -90,7 +91,7 @@ func TestHelloAndHeartbeatCarryBads(t *testing.T) {
 	s := NewSender("http://127.0.0.1:1", PodInfo{Name: "p", Version: "v1"})
 	s.bads = func() []BadInfo { return []BadInfo{{Name: "highCpu", State: StateBad}} }
 	for _, typ := range []string{Hello, Heartbeat} {
-		e := s.stamp(Event{Type: typ})
+		e := s.withBads(s.stamp(Event{Type: typ}))
 		if e.Bads == nil || len(*e.Bads) != 1 || (*e.Bads)[0].Name != "highCpu" {
 			t.Fatalf("%s: bads = %v, want the snapshot", typ, e.Bads)
 		}
@@ -98,7 +99,7 @@ func TestHelloAndHeartbeatCarryBads(t *testing.T) {
 			t.Fatalf("%s: pod version = %q", typ, e.Pod.Version)
 		}
 	}
-	if e := s.stamp(Event{Type: BadStarted}); e.Bads != nil {
+	if e := s.withBads(s.stamp(Event{Type: BadStarted})); e.Bads != nil {
 		t.Fatalf("bad.started should not carry the snapshot, got %v", *e.Bads)
 	}
 }
@@ -116,5 +117,33 @@ func TestHeartbeatGoesEarlyAfterChange(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if n := len(s.queue); n != 1 {
 		t.Fatalf("heartbeats after one change = %d, want 1", n)
+	}
+}
+
+func TestQueuedHeartbeatCarriesStatusAtSendTime(t *testing.T) {
+	got := make(chan Event, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var e Event
+		json.NewDecoder(r.Body).Decode(&e)
+		got <- e
+	}))
+	defer srv.Close()
+
+	var state atomic.Value
+	state.Store(StateIdle)
+	s := NewSender(srv.URL, PodInfo{Name: "p"})
+	s.bads = func() []BadInfo { return []BadInfo{{Name: "testBad", State: state.Load().(string)}} }
+
+	s.Emit(Event{Type: Heartbeat}) // queued while the bad is idle
+	state.Store(StateBad)          // the bad starts before the heartbeat is sent
+	go s.run()
+
+	select {
+	case e := <-got:
+		if e.Bads == nil || (*e.Bads)[0].State != StateBad {
+			t.Fatalf("heartbeat carried %+v, want the status when it was sent", e.Bads)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("heartbeat never sent")
 	}
 }

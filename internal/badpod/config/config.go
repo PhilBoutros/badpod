@@ -18,14 +18,15 @@ func init() {
 	viper.AddConfigPath("./configs/")
 	viper.AddConfigPath("/etc/config/")
 
-	viper.OnConfigChange(func(e fsnotify.Event) {
-		events.Emit(events.Event{Type: events.ConfigChanged, Fields: map[string]any{"file": e.Name}})
-		callAllWatchers()
-	})
-	viper.WatchConfig()
-
 }
 
+// ReadConfig reads the config file, calls every watcher, then watches the
+// file for changes.
+//
+// viper isn't safe for concurrent use, so it is only ever used by one
+// goroutine at a time: the caller's until the watching starts, then viper's
+// own watcher goroutine, which reloads the file and calls the watchers on
+// each change, one change at a time. Read the config only from watchers.
 func ReadConfig() {
 	err := viper.ReadInConfig()
 	if err != nil {
@@ -33,6 +34,11 @@ func ReadConfig() {
 	}
 	callAllWatchers()
 
+	viper.OnConfigChange(func(e fsnotify.Event) {
+		events.Emit(events.Event{Type: events.ConfigChanged, Fields: map[string]any{"file": e.Name}})
+		callAllWatchers()
+	})
+	viper.WatchConfig()
 }
 
 var watchers []func()

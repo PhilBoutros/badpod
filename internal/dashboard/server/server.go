@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
@@ -60,6 +61,11 @@ type Server struct {
 	ClusterName string // from DASHBOARD_CLUSTER_NAME
 	Namespace   string // the dashboard's own namespace
 	Web         fs.FS  // built frontend; may be empty
+
+	// publishMu makes taking the pod list and publishing it one step, so
+	// browsers never get an older list after a newer one. A new stream
+	// subscribes and takes its snapshot under it too.
+	publishMu sync.Mutex
 }
 
 // Router returns the dashboard's HTTP routes.
@@ -87,6 +93,8 @@ func (s *Server) Router() http.Handler {
 
 // PublishPods sends the current pod list to every browser.
 func (s *Server) PublishPods() {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
 	s.publish(SSEPods, s.Pods.List())
 }
 
@@ -121,11 +129,17 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	// Subscribe before taking the snapshot so no event falls in between.
+	// The cluster info can take a moment (the version lookup), so get it
+	// first. Then subscribe and take the pod list together: every message
+	// that follows is newer than the snapshot, and none falls in between.
+	cluster := s.cluster(r.Context())
+	s.publishMu.Lock()
 	sub := s.Hub.Subscribe()
+	list := s.Pods.List()
+	s.publishMu.Unlock()
 	defer s.Hub.Unsubscribe(sub)
 
-	snap, _ := json.Marshal(Snapshot{Cluster: s.cluster(r.Context()), Pods: s.Pods.List()})
+	snap, _ := json.Marshal(Snapshot{Cluster: cluster, Pods: list})
 	fmt.Fprint(w, "retry: 3000\n\n")
 	writeSSE(w, SSESnapshot, snap)
 	if err := rc.Flush(); err != nil {

@@ -212,14 +212,23 @@ func (s *Sender) EmitSync(e Event, timeout time.Duration) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	s.post(ctx, s.stamp(e))
+	s.post(ctx, s.withBads(s.stamp(e)))
 }
 
+// stamp sets the event's time and pod when it is emitted.
 func (s *Sender) stamp(e Event) Event {
 	if e.Time.IsZero() {
 		e.Time = time.Now().UTC()
 	}
 	e.Pod = s.pod
+	return e
+}
+
+// withBads attaches the status of every enabled bad to hello and heartbeat.
+// It runs as the event is sent, not when it is queued, so the list is at
+// least as new as every event sent before it: a heartbeat queued just before
+// a bad.started can't undo it on the dashboard.
+func (s *Sender) withBads(e Event) Event {
 	if (e.Type == Hello || e.Type == Heartbeat) && s.bads != nil {
 		bads := s.bads()
 		e.Bads = &bads
@@ -229,7 +238,7 @@ func (s *Sender) stamp(e Event) Event {
 
 func (s *Sender) run() {
 	for e := range s.queue {
-		s.post(context.Background(), e)
+		s.post(context.Background(), s.withBads(e))
 	}
 }
 

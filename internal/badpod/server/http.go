@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/bads"
@@ -17,23 +18,27 @@ const DEFAULT_ROOT_RESPONSE = `BadPod is running!`
 const CONTENT_TYPE_TEXT = `text/plain`
 const CONTENT_TYPE_JSON = `application/json`
 
-var rootResponse string
-var rootContentType string
+// rootReply is what "/" answers. A config change stores a new one, so the
+// handlers never see a body and content type from different configs.
+type rootReply struct {
+	body        string
+	contentType string
+}
+
+var root atomic.Pointer[rootReply]
 
 func init() {
-	rootResponse = DEFAULT_ROOT_RESPONSE
-	rootContentType = CONTENT_TYPE_TEXT
+	root.Store(&rootReply{body: DEFAULT_ROOT_RESPONSE, contentType: CONTENT_TYPE_TEXT})
 	config.AddConfigWatcher(onConfigChange)
 }
 
 func onConfigChange() {
-	var isJson bool
-	rootResponse, isJson = config.GetStringOrJson("general.rootResponse", DEFAULT_ROOT_RESPONSE)
+	body, isJson := config.GetStringOrJson("general.rootResponse", DEFAULT_ROOT_RESPONSE)
+	reply := &rootReply{body: body, contentType: CONTENT_TYPE_TEXT}
 	if isJson {
-		rootContentType = CONTENT_TYPE_JSON
-	} else {
-		rootContentType = CONTENT_TYPE_TEXT
+		reply.contentType = CONTENT_TYPE_JSON
 	}
+	root.Store(reply)
 }
 
 func loggingMiddleware(next http.Handler) http.Handler {
@@ -72,8 +77,9 @@ func ServerHttp() {
 }
 
 func handleRoot(w http.ResponseWriter, r *http.Request) {
-	w.Header().Add("Content-Type", rootContentType)
-	fmt.Fprint(w, rootResponse)
+	reply := root.Load()
+	w.Header().Add("Content-Type", reply.contentType)
+	fmt.Fprint(w, reply.body)
 }
 
 func handleInfo(w http.ResponseWriter, r *http.Request) {
