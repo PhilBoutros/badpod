@@ -268,6 +268,10 @@ func TestSetLogLevel(t *testing.T) {
 			t.Errorf("SetLogLevel(%q) = %v, want %v", in, zerolog.GlobalLevel(), want)
 		}
 	}
+	// The loop above ends on a level chosen by map order; start from INFO so
+	// the switch to ERROR is logged.
+	SetLogLevel("INFO")
+	lines(t, buf)
 	SetLogLevel("ERROR")
 	if l := lines(t, buf); len(l) == 0 || l[len(l)-1]["logLevel"] != "ERROR" {
 		t.Errorf("a switch to ERROR wasn't logged: %v", l)
