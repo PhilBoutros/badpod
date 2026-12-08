@@ -125,6 +125,10 @@ var (
 
 func init() { current.Store(&state{}) }
 
+// Pod returns this pod's details, as Start discovered them. Before Start it
+// is empty. Safe to call from any goroutine.
+func Pod() PodInfo { return current.Load().pod }
+
 // MarkChanged tells the sender that a bad's status changed, so a heartbeat
 // carrying the new status is sent within heartbeatMinInterval.
 func MarkChanged() { changed.Store(true) }

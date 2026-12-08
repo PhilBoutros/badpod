@@ -68,6 +68,7 @@ func (b *OneShotBad) fields() statusFields {
 func (b *OneShotBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exitCode) }
 
 func (b *OneShotBad) Go(ba OneShotActor) {
+	b.attach(ba)
 	intervalTicker := time.NewTicker(maxDuration)
 
 	for {

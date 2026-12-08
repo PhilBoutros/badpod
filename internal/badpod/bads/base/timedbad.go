@@ -18,6 +18,7 @@ type TimedBad struct {
 	ChanceLimit int
 
 	currentlyBad bool
+	active       bool // what Active was last told
 	BadCount     int
 	ChanceCount  int
 	nextChance   time.Time // zero when no chance is scheduled
@@ -79,9 +80,32 @@ func (b *TimedBad) emit(eventType string) {
 // EmitCrashing tells the dashboard this bad is about to exit the process.
 func (b *TimedBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exitCode) }
 
+// isActive reports whether the bad should be working: settings valid, and bad
+// now or enabled with no limit reached. See ActiveActor.
+func (b *TimedBad) isActive() bool {
+	return b.configError == "" && (b.currentlyBad || (b.Chance > 0 && !b.disabled()))
+}
+
 func (b *TimedBad) Go(ba TimedActor) {
+	b.attach(ba)
 	intervalTicker := time.NewTicker(maxDuration)
 	durationTimer := time.NewTimer(maxDuration)
+
+	// tellActive calls the concrete bad's Active when the bad becomes active
+	// or stops being active, and also when reconfigured is set and Verify
+	// accepted new settings (chance above 0) while it stays active, so it
+	// picks them up.
+	aa, _ := ba.(ActiveActor)
+	tellActive := func(reconfigured bool) {
+		if aa == nil {
+			return
+		}
+		now := b.isActive()
+		if now != b.active || (now && reconfigured && b.Chance > 0) {
+			b.active = now
+			aa.Active(now)
+		}
+	}
 
 	// stopBeingBad ends a bad spell early or on time.
 	stopBeingBad := func() {
@@ -114,6 +138,7 @@ func (b *TimedBad) Go(ba TimedActor) {
 			}
 			b.refresh()
 			b.configured(b.fields())
+			tellActive(true)
 
 		case now := <-intervalTicker.C:
 			b.ChanceCount++
@@ -146,11 +171,13 @@ func (b *TimedBad) Go(ba TimedActor) {
 				b.nextChance = time.Time{}
 			}
 			b.refresh() // counters moved
+			tellActive(false)
 
 		case <-durationTimer.C:
 			if b.currentlyBad {
 				stopBeingBad()
 			}
+			tellActive(false)
 		}
 	}
 }

@@ -24,6 +24,7 @@ _BadPod_ can generate the following bad behaviors:
 * Delay "liveness" as startup
 * Become "unlive" at a later time
 * Log an error 
+* Send OpenTelemetry metrics, with spikes in rate, cardinality and values
 
 All these behaviors have multiple parameters allowing close control over when, if, and for how long any of these behaviors occur.  
 
@@ -306,6 +307,65 @@ Once, 2 hours after startup, BadPod will consume 1.25 CPUs for 24 hours.
         }
     }
 
+## Emit telemetry
+This Bad sends generated metrics to an OpenTelemetry collector over OTLP, the way an instrumented app would. Unlike the other bads it works the whole time it's enabled: it sends **baseline** metrics while it waits, and switches to its **bad** settings (more calls, more series, different values) for each bad spell.  
+**JSON key:** `emitTelemetry`  
+**Type:** Timed  
+**Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
+**Extra Config:**  
+`endpoint` **required**  
+&nbsp;the collector's URL, starting with `http://` or `https://`. For HTTP, `/v1/metrics` is added to its path, as with `OTEL_EXPORTER_OTLP_ENDPOINT`. For example `"http://otel-collector.observability.svc:4318"`, or port 4317 for gRPC.  
+`protocol`  
+&nbsp;`"http"` (the default) or `"grpc"`  
+`exportInterval`  
+&nbsp;how often the SDK sends what it has collected, from `"1s"` to `"10m"`. Default `"60s"`.  
+`temporality`  
+&nbsp;`"cumulative"` (the default) or `"delta"`. See the notes.  
+`gauges` **required**  
+&nbsp;a list of one or more gauges. Each gauge has these settings; only `name` is required:
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `name` | the metric's name, for example `app.queue.depth`. Starts with a letter; letters, digits, `_`, `.`, `/` and `-`, up to 255. Unique within the list. | |
+| `ratePerSecond` | `Record` calls a second while bad, 0 to 1,000. Decimals are allowed: `0.5` is one call every 2 seconds. | 10 |
+| `cardinality` | how many series while bad, 1 to 5,000 | 10 |
+| `badMin`, `badMax` | the range of values while bad | 80, 100 |
+| `baselineRatePerSecond` | `Record` calls a second while not bad. 0 sends nothing between spells. | 1 |
+| `baselineCardinality` | how many series while not bad | 1 |
+| `baselineMin`, `baselineMax` | the range of values while not bad | 10, 20 |
+
+**Notes:**  
+1. **Values** are whole numbers between -10^15 and 10^15. Each call records a value picked at random, evenly, from the current range, and **both ends are included**: a min equal to its max always records that value.  
+2. **Series are words.** Each call carries one attribute, `badpod.series` (`badpod_series` in Prometheus), and each distinct value is a series. The values are English words, not numbers, so series are easy to tell apart in a demo: `badpod.series=lantern`. A cardinality of N always uses the **first N words** of a fixed list of 5,000 built into BadPod, so it's repeatable across pods, restarts and versions: cardinality 4 is always `gold`, `glitter`, `wander` and `lost`. Each call picks one of the N words at random.  
+3. **Resource attributes.** Every export carries `service.name=badpod`, `k8s.pod.name`, `k8s.namespace.name`, `k8s.node.name` and `badpod.synthetic=true`, so everything this bad sends can be filtered out. They're set once for the whole export, so they add no series.  
+4. **Calls aren't data points.** `ratePerSecond` is how often BadPod calls the SDK's `Record`, not what reaches the collector. For a gauge, the SDK keeps only the last value of each series and sends that once every `exportInterval`, so most calls are never sent. For example, a gauge at 100 calls a second with a cardinality of 40 and an `exportInterval` of `"5s"` makes 500 calls between exports, but each export carries at most 40 data points, one per word. Change `exportInterval` and keep the rate to see the effect.  
+5. **Temporality.** With `cumulative`, a series keeps being sent with its last value after it stops being recorded. So after a bad spell, the spell's extra series stay in every export, alongside the baseline series, until a config change or a restart. That's what most apps do by default, and why a cardinality spike lingers. With `delta`, an export holds only the series recorded since the previous one, so the series count goes up for the spell and back down after it.  
+6. **A config change starts afresh.** Any change to the config replaces the SDK's provider, so every series starts again. A change that arrives during a bad spell takes effect when the spell ends.  
+7. **Baseline stops** when chance is set to 0, when the bad is Misconfigured, and when it reaches `badLimit` or `chanceLimit`, so BadPod never sends metrics forever. A spell that's running at that moment runs to its end first.  
+8. **A failing collector isn't a misconfiguration.** If the collector can't be reached or refuses an export, BadPod logs a warning at most once a minute and keeps going. A malformed `endpoint`, on the other hand, makes the bad Misconfigured.  
+9. **Data since the last export is lost** when BadPod crashes or is killed, as it would be for any app. A normal stop of the bad sends one final export.  
+10. **Limits are per pod:** at most 5,000 calls a second and 20,000 series across all gauges, counted for whichever of the bad and baseline settings is higher. There's no limit on the number of gauges.  
+11. **Memory.** At the limits, 5 gauges of 1,000 calls a second and 20,000 series, BadPod used about 37 MiB of memory and 33m of CPU in testing. With the example manifest's 64Mi memory limit, running Consume Memory at the same time can get the container OOM-killed.  
+12. **The endpoint isn't restricted.** Any `http` or `https` URL is accepted, and the bad sends to it with no credentials. Whoever can edit the ConfigMap chooses where BadPod sends data, so protect the ConfigMap with RBAC.  
+13. **`OTEL_*` environment variables are ignored.** Everything comes from this config, so a variable set for some other purpose can't redirect or change what this bad sends.
+
+**Example**  
+Every minute there's a 10% chance that both gauges switch to their bad ranges for 2 minutes, and `app.cpu.temperature` jumps to 100 calls a second across 2,000 series. In between, each gauge sends 1 call a second on one series.
+
+    "emitTelemetry": {
+        "chance": 10,
+        "interval": "1m",
+        "duration": "2m",
+        "config": {
+            "endpoint": "http://otel-collector.observability.svc:4318",
+            "exportInterval": "10s",
+            "gauges": [
+                { "name": "app.queue.depth", "baselineMin": 0, "baselineMax": 5, "badMin": 500, "badMax": 1000 },
+                { "name": "app.cpu.temperature", "ratePerSecond": 100, "cardinality": 2000, "baselineMin": 40, "baselineMax": 50, "badMin": 90, "badMax": 100 }
+            ]
+        }
+    }
+
 # Logs
 Everything BadPod reports is an event, such as a bad starting, a config change or the HTTP server starting to listen. Each event is written to the log as one JSON line, at a level set per event type. Some events are also sent to the [dashboard](#dashboard). The log level setting never changes what the dashboard receives.
 
@@ -382,7 +442,7 @@ Yes, based on feedback from v1. Some possibilities include:
 - Repeatedly call an API/URL or set of APIs/URLs
 - Download or upload a large amount of data
 - Create a large number of TCP/IP and/or HTTP connections
-- Ouput various Traces, Metrics, Logs using OpenTelementry
+- Output various Traces and Logs using OpenTelemetry
 - Attempt to call various K8s APIs
 - Attempt to discover and call K8s services in the same cluster
 
