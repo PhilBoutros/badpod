@@ -405,10 +405,10 @@ This Bad sends generated metrics to an OpenTelemetry collector over OTLP, the wa
 |---|---|---|
 | `name` | the metric's name, for example `app.queue.depth`. Starts with a letter; letters, digits, `_`, `.`, `/` and `-`, up to 255. Unique within the list. | |
 | `ratePerSecond` | `Record` calls a second while bad, 0 to 1,000. Decimals are allowed: `0.5` is one call every 2 seconds. | 10 |
-| `cardinality` | how many series while bad, 1 to 5,000 | 10 |
-| `badMin`, `badMax` | the range of values while bad | 80, 100 |
+| `cardinality` | how many series while bad, 1 to 5,000 | 4 |
+| `min`, `max` | the range of values while bad | 80, 100 |
 | `baselineRatePerSecond` | `Record` calls a second while not bad. 0 sends nothing between spells. | 1 |
-| `baselineCardinality` | how many series while not bad | 1 |
+| `baselineCardinality` | how many series while not bad, 1 to 5,000 | 4 |
 | `baselineMin`, `baselineMax` | the range of values while not bad | 10, 20 |
 
 **Notes:**  
@@ -427,7 +427,7 @@ This Bad sends generated metrics to an OpenTelemetry collector over OTLP, the wa
 13. **`OTEL_*` environment variables are ignored.** Everything comes from this config, so a variable set for some other purpose can't redirect or change what this bad sends.
 
 **Example**  
-Every minute there's a 10% chance that both gauges switch to their bad ranges for 2 minutes, and `app.cpu.temperature` jumps to 100 calls a second across 2,000 series. In between, each gauge sends 1 call a second on one series.
+Every minute there's a 10% chance that both gauges switch to their bad ranges for 2 minutes, and `app.cpu.temperature` jumps to 100 calls a second across 2,000 series. In between, each gauge sends 1 call a second across 4 series.
 
     "emitTelemetry": {
         "chance": 10,
@@ -437,8 +437,8 @@ Every minute there's a 10% chance that both gauges switch to their bad ranges fo
             "endpoint": "http://otel-collector.observability.svc:4318",
             "exportInterval": "10s",
             "gauges": [
-                { "name": "app.queue.depth", "baselineMin": 0, "baselineMax": 5, "badMin": 500, "badMax": 1000 },
-                { "name": "app.cpu.temperature", "ratePerSecond": 100, "cardinality": 2000, "baselineMin": 40, "baselineMax": 50, "badMin": 90, "badMax": 100 }
+                { "name": "app.queue.depth", "baselineMin": 0, "baselineMax": 5, "min": 500, "max": 1000 },
+                { "name": "app.cpu.temperature", "ratePerSecond": 100, "cardinality": 2000, "baselineMin": 40, "baselineMax": 50, "min": 90, "max": 100 }
             ]
         }
     }

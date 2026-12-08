@@ -77,8 +77,8 @@
           "endpoint": "http://otel-collector.observability.svc:4318",
           "exportInterval": "10s",
           "gauges": [
-              { "name": "app.queue.depth", "baselineMin": 0, "baselineMax": 5, "badMin": 500, "badMax": 1000 },
-              { "name": "app.cpu.temperature", "ratePerSecond": 100, "cardinality": 2000, "baselineMin": 40, "baselineMax": 50, "badMin": 90, "badMax": 100 }
+              { "name": "app.queue.depth", "baselineMin": 0, "baselineMax": 5, "min": 500, "max": 1000 },
+              { "name": "app.cpu.temperature", "ratePerSecond": 100, "cardinality": 2000, "baselineMin": 40, "baselineMax": 50, "min": 90, "max": 100 }
           ]
       }
     }

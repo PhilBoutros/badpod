@@ -78,8 +78,8 @@ type rawGauge struct {
 	Cardinality           float64 `mapstructure:"cardinality"`
 	BaselineRatePerSecond float64 `mapstructure:"baselineRatePerSecond"`
 	BaselineCardinality   float64 `mapstructure:"baselineCardinality"`
-	BadMin                float64 `mapstructure:"badMin"`
-	BadMax                float64 `mapstructure:"badMax"`
+	Min                   float64 `mapstructure:"min"`
+	Max                   float64 `mapstructure:"max"`
 	BaselineMin           float64 `mapstructure:"baselineMin"`
 	BaselineMax           float64 `mapstructure:"baselineMax"`
 }
@@ -89,8 +89,8 @@ func defaultConfig() rawConfig {
 }
 
 func defaultGauge() rawGauge {
-	return rawGauge{RatePerSecond: 10, Cardinality: 10, BaselineRatePerSecond: 1, BaselineCardinality: 1,
-		BadMin: 80, BadMax: 100, BaselineMin: 10, BaselineMax: 20}
+	return rawGauge{RatePerSecond: 10, Cardinality: 4, BaselineRatePerSecond: 1, BaselineCardinality: 4,
+		Min: 80, Max: 100, BaselineMin: 10, BaselineMax: 20}
 }
 
 // settingNames maps lower-case keys (viper lower-cases them) to how they are
@@ -227,8 +227,8 @@ func parseGauge(raw map[string]any) (Gauge, []string) {
 	g.Bad = Mode{
 		Rate:        rate("ratePerSecond", rg.RatePerSecond),
 		Cardinality: cardinality("cardinality", rg.Cardinality),
-		Min:         value("badMin", rg.BadMin),
-		Max:         value("badMax", rg.BadMax),
+		Min:         value("min", rg.Min),
+		Max:         value("max", rg.Max),
 	}
 	g.Baseline = Mode{
 		Rate:        rate("baselineRatePerSecond", rg.BaselineRatePerSecond),
@@ -236,8 +236,8 @@ func parseGauge(raw map[string]any) (Gauge, []string) {
 		Min:         value("baselineMin", rg.BaselineMin),
 		Max:         value("baselineMax", rg.BaselineMax),
 	}
-	if rg.BadMin > rg.BadMax {
-		add(`"badMin" is greater than "badMax"`)
+	if rg.Min > rg.Max {
+		add(`"min" is greater than "max"`)
 	}
 	if rg.BaselineMin > rg.BaselineMax {
 		add(`"baselineMin" is greater than "baselineMax"`)
