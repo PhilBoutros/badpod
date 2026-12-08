@@ -43,6 +43,22 @@ deploy() {
     exit 1
   fi
 
+  if [[ $app == badpod ]]; then
+    # Config first, so a new pod never starts with the old one. The namespace
+    # comes from the manifests, so make sure it exists before the ConfigMap.
+    "${KUBECTL[@]}" create namespace "$NAMESPACE" --dry-run=client -o yaml \
+      | "${KUBECTL[@]}" apply -f - >/dev/null
+    if [[ -f badpod-config.json ]]; then
+      echo "==> [$app] Applying your config, badpod-config.json"
+      "${KUBECTL[@]}" -n "$NAMESPACE" create configmap badpod-config \
+        --from-file=badpod-config.json --dry-run=client -o yaml \
+        | "${KUBECTL[@]}" apply -f -
+    else
+      echo "==> [$app] Applying the example config, deploy/badpod/config"
+      "${KUBECTL[@]}" apply -k deploy/badpod/config
+    fi
+  fi
+
   echo "==> [$app] Applying manifests"
   local rendered
   rendered=$("${KUBECTL[@]}" kustomize "deploy/$app" \
@@ -61,17 +77,6 @@ deploy() {
     fi
   fi
   "${KUBECTL[@]}" apply -f - <<<"$rendered"
-  if [[ $app == badpod ]]; then
-    if [[ -f badpod-config.json ]]; then
-      echo "==> [$app] Applying your config, badpod-config.json"
-      "${KUBECTL[@]}" -n "$NAMESPACE" create configmap badpod-config \
-        --from-file=badpod-config.json --dry-run=client -o yaml \
-        | "${KUBECTL[@]}" apply -f -
-    else
-      echo "==> [$app] Applying the example config, deploy/badpod/config"
-      "${KUBECTL[@]}" apply -k deploy/badpod/config
-    fi
-  fi
 
   echo "==> [$app] Waiting for rollout"
   "${KUBECTL[@]}" -n "$NAMESPACE" rollout status "deploy/$deployment" --timeout=120s

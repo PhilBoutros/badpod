@@ -80,7 +80,7 @@ kubectl -n badpod-ns edit configmap badpod-config
 In the example config every bad has `"chance": 0`, which turns it off, except `testBad`: a harmless bad used in development that logs the container's memory use. Raise a bad's chance to turn it on. The change reaches the Pod within a minute or two (see [Configuration](#configuration)).
 
 ### Upgrading
-Apply the new release's `badpod.yaml`, and `dashboard.yaml` if you use the dashboard. Don't apply `badpod-config.yaml` again: it would replace your config with the example. Check the release notes for config changes.
+Apply the new release's `badpod.yaml`, and `dashboard.yaml` if you use the dashboard. Don't apply `badpod-config.yaml` again: it would replace your config with the example. Check the release notes for config changes. If a release changes a setting your config uses, update your ConfigMap first and then apply `badpod.yaml`, so the new BadPod starts with a config it accepts.
 
 ### Installing with Kustomize
 To change more than the config, such as the namespace, resources or image tag, use the Kustomize bases in this repo instead of the release files: [deploy/badpod](deploy/badpod), [deploy/badpod/config](deploy/badpod/config) and [deploy/dashboard](deploy/dashboard). An overlay that pins the version and uses your own config:
