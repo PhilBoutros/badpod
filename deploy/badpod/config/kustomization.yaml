@@ -1,0 +1,20 @@
+# The example config as the badpod-config ConfigMap BadPod reads. To use your
+# own, put your badpod-config.json in an overlay and replace this one:
+#
+#   configMapGenerator:
+#     - name: badpod-config
+#       namespace: badpod-ns
+#       behavior: replace
+#       files:
+#         - badpod-config.json
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: badpod-config
+    namespace: badpod-ns
+    files:
+      - badpod-config.json
+generatorOptions:
+  # A fixed name: BadPod watches the mounted file and applies changes without
+  # restarting, which a new name on every change would defeat.
+  disableNameSuffixHash: true

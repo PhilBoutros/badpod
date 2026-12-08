@@ -23,3 +23,6 @@ image.tar
 
 # Specs and plans: kept locally, never committed
 plans/
+
+# Personal config for local runs (go run ./cmd/badpod reads it first)
+/badpod-config.json

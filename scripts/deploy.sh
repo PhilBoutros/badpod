@@ -18,8 +18,11 @@ KUBECTL=(kubectl --context minikube)
 VERSION=$(git describe --tags --always --dirty)
 
 # deploy APP IMAGE DEPLOYMENT
-#   build/APP/Dockerfile builds IMAGE; deploy/APP/*.yaml uses IMAGE:v1 as the
-#   placeholder that gets replaced with the unique tag.
+#   build/APP/Dockerfile builds IMAGE. deploy/APP is rendered with Kustomize,
+#   and its published image, pboutros/IMAGE:<tag>, is swapped for the local
+#   build. BadPod's config is applied too: your own badpod-config.json in the
+#   repo root (gitignored) if there is one, otherwise the example in
+#   deploy/badpod/config.
 deploy() {
   local app=$1 image=$2 deployment=$3
 
@@ -41,9 +44,34 @@ deploy() {
   fi
 
   echo "==> [$app] Applying manifests"
-  for manifest in deploy/"$app"/*.yaml; do
-    sed "s|image: $image:v1|image: $tag|" "$manifest" | "${KUBECTL[@]}" apply -f -
-  done
+  local rendered
+  rendered=$("${KUBECTL[@]}" kustomize "deploy/$app" \
+    | sed "s|image: pboutros/$image:[^[:space:]]*|image: $tag|")
+  if ! grep -qF "image: $tag" <<<"$rendered"; then
+    echo "error: deploy/$app has no pboutros/$image image to replace" >&2
+    exit 1
+  fi
+  if [[ $app == dashboard ]]; then
+    # The published manifest leaves the cluster name empty; this is Minikube.
+    rendered=$(awk '{ print } /name: DASHBOARD_CLUSTER_NAME$/ {
+      getline; sub(/value: .*/, "value: minikube"); print }' <<<"$rendered")
+    if ! grep -A1 'name: DASHBOARD_CLUSTER_NAME$' <<<"$rendered" | grep -q 'value: minikube'; then
+      echo "error: deploy/dashboard has no DASHBOARD_CLUSTER_NAME to set" >&2
+      exit 1
+    fi
+  fi
+  "${KUBECTL[@]}" apply -f - <<<"$rendered"
+  if [[ $app == badpod ]]; then
+    if [[ -f badpod-config.json ]]; then
+      echo "==> [$app] Applying your config, badpod-config.json"
+      "${KUBECTL[@]}" -n "$NAMESPACE" create configmap badpod-config \
+        --from-file=badpod-config.json --dry-run=client -o yaml \
+        | "${KUBECTL[@]}" apply -f -
+    else
+      echo "==> [$app] Applying the example config, deploy/badpod/config"
+      "${KUBECTL[@]}" apply -k deploy/badpod/config
+    fi
+  fi
 
   echo "==> [$app] Waiting for rollout"
   "${KUBECTL[@]}" -n "$NAMESPACE" rollout status "deploy/$deployment" --timeout=120s

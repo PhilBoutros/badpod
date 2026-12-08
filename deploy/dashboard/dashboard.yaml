@@ -1,5 +1,8 @@
 # BadPod dashboard. Apply deploy/badpod/badpod.yaml first: it creates the
 # badpod-ns namespace this uses.
+#
+# The image is the newest 2.x release. Releases attach a copy of this file
+# pinned to their exact version; with Kustomize, set the tag with `images:`.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,13 +21,15 @@ spec:
         app: badpod-dashboard
     spec:
       containers:
-      - image: badpod-dashboard:v1
+      - image: pboutros/badpod-dashboard:2
         imagePullPolicy: IfNotPresent
         name: badpod-dashboard
         env:
         # Shown in the dashboard header; a pod can't look up its cluster's name.
+        # Empty hides it. Set it here, in a Kustomize overlay, or with
+        # `kubectl -n badpod-ns set env deploy/badpod-dashboard DASHBOARD_CLUSTER_NAME=...`.
         - name: DASHBOARD_CLUSTER_NAME
-          value: minikube
+          value: ""
         ports:
         - name: http
           containerPort: 8090

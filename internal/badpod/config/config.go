@@ -14,8 +14,11 @@ func init() {
 
 	viper.SetConfigName("badpod-config")
 	viper.SetConfigType("json")
+	// In order: a personal config in the working directory (gitignored in
+	// the repo), the example config when running from the repo, and the
+	// ConfigMap mounted in the container.
 	viper.AddConfigPath("./")
-	viper.AddConfigPath("./configs/")
+	viper.AddConfigPath("./deploy/badpod/config/")
 	viper.AddConfigPath("/etc/config/")
 
 }

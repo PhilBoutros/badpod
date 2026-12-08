@@ -1,0 +1,5 @@
+# The BadPod dashboard: `kubectl apply -k deploy/dashboard`, after BadPod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - dashboard.yaml

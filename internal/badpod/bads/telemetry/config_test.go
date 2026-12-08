@@ -206,9 +206,9 @@ func TestSummary(t *testing.T) {
 	}
 }
 
-// The example shipped in both config files must stay valid.
+// The example config that installs ship with must stay valid.
 func TestShippedConfigsAreValid(t *testing.T) {
-	for _, path := range []string{"../../../../configs/badpod-config.json", "../../../../deploy/badpod/badpod.yaml"} {
+	for _, path := range []string{"../../../../deploy/badpod/config/badpod-config.json"} {
 		raw, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
 			// The image build copies only BadPod's code; CI and local runs check it.
@@ -218,14 +218,6 @@ func TestShippedConfigsAreValid(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(raw)
-		if strings.HasSuffix(path, ".yaml") {
-			start := strings.Index(text, "badpod-config.json: |")
-			end := strings.Index(text, "\nkind: ConfigMap")
-			if start < 0 || end < start {
-				t.Fatalf("%s: no badpod-config.json in the ConfigMap", path)
-			}
-			text = text[start+len("badpod-config.json: |") : end]
-		}
 		var file struct {
 			Bads map[string]struct {
 				Config map[string]any `json:"config"`

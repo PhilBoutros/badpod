@@ -104,3 +104,32 @@ jobs:
           # which Docker Scout and other tools read.
           provenance: mode=max
           sbom: true
+
+  # For a release tag, once both images are pushed, attach the manifests
+  # pinned to this version to the tag's GitHub release, creating it if needed.
+  release_manifests:
+    name: Attach pinned manifests to the GitHub release
+    needs: push_to_registry
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v7
+
+      - name: Render the manifests with this version's images
+        run: scripts/release-manifests.sh "${GITHUB_REF_NAME#v}" dist
+
+      - name: Create the release, or replace its manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.yaml --clobber
+          else
+            flags=(--verify-tag --generate-notes)
+            # Tags like v1.2.3-rc1 are pre-releases, as for the images.
+            if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" dist/*.yaml "${flags[@]}"
+          fi

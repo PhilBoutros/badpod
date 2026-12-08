@@ -1,0 +1,6 @@
+# BadPod without its config: `kubectl apply -k deploy/badpod`, plus the
+# config from deploy/badpod/config (or your own) the first time.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - badpod.yaml
