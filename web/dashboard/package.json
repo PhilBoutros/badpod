@@ -11,6 +11,7 @@
     "mockup": "vite --host 127.0.0.1"
   },
   "devDependencies": {
+    "@lucide/svelte": "^1.89.0",
     "@skeletonlabs/skeleton": "^5.0.6",
     "@skeletonlabs/skeleton-svelte": "^5.0.6",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",

@@ -11,12 +11,14 @@
     since,
     until,
   } from '../format'
+  import { badIcon } from '../badIcons'
   import type { BadInfo } from '../types'
   import FadeText from './FadeText.svelte'
 
   let { bad, now }: { bad: BadInfo; now: number } = $props()
 
   const config = $derived(configItems(bad.config))
+  const Icon = $derived(badIcon(bad.name))
   const misconfigured = $derived(bad.state === 'misconfigured')
 
   // Schedule boxes: Chance always; Every and For only for kinds that use them
@@ -57,9 +59,14 @@
 <!-- min-w-0: content never widens the grid column. -->
 <article class="card flex min-w-0 flex-col gap-3 border-2 p-4 {cardClass}">
   <header class="flex items-start justify-between gap-2">
-    <div>
-      <h4 class="h6">{bad.displayName}</h4>
-      <p class="text-surface-600-400 text-xs uppercase tracking-wide">{badKindLabel[bad.kind] ?? bad.kind}</p>
+    <div class="flex min-w-0 items-center gap-3">
+      <!-- The bad's icon, beside its name and type. It takes the text colour,
+           so it turns red with the rest of the card while bad. -->
+      <Icon class="size-7 shrink-0" aria-hidden="true" />
+      <div class="min-w-0">
+        <h4 class="h6">{bad.displayName}</h4>
+        <p class="text-surface-600-400 text-xs uppercase tracking-wide">{badKindLabel[bad.kind] ?? bad.kind}</p>
+      </div>
     </div>
     <span class="badge {badStateClass[bad.state]}">
       {#if bad.state === 'bad'}<span class="size-2 animate-pulse rounded-full bg-current"></span>{/if}
