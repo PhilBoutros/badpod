@@ -115,7 +115,6 @@ The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pbout
 - `1.2` and `1`: the newest release in that minor or major line.
 - `latest`: the newest release.
 - `main`: the newest build from the `main` branch, not a release.
-- `sha-1a2b3c4`: the build of one commit; never changes.
 
 ### Upgrading from version 1
 Version 2 changed how [Consume memory](#consume-memory) and [Consume CPU](#consume-cpu) are configured: amounts are now written in Kubernetes notation, and the `memoryUnits` and `cpuUnits` settings are gone. `pboutros/badpod:1` keeps the old format.

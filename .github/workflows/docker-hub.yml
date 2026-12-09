@@ -51,8 +51,8 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ matrix.image }}
-          # Push to main:       main, sha-1a2b3c4
-          # Push tag v1.2.3:    1.2.3, 1.2, 1, latest, sha-1a2b3c4
+          # Push to main:       main
+          # Push tag v1.2.3:    1.2.3, 1.2, 1, latest
           # Pull request:       pr-N (only used locally for the scan, never pushed)
           tags: |
             type=ref,event=branch
@@ -60,7 +60,6 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=sha
           # latest only on release tags (v1.2.3), never on main or on
           # pre-releases like v1.2.3-rc1.
           flavor: |
