@@ -71,3 +71,12 @@ func readCPUStatUsage(path string) (int, error) {
 func cgroupError(what string, v2, v1 error) error {
 	return fmt.Errorf("can't read the container's %s from cgroup v2 (%v) or cgroup v1 (%v)", what, v2, v1)
 }
+
+// getFileInt reads a file holding one integer, such as a cgroup counter.
+func getFileInt(name string) (int, error) {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(data)))
+}

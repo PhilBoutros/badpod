@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -130,18 +132,18 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 	if key == rt.amountKey {
 		r, err := ranges.Quantities(raw, rt.value)
 		if errors.Is(err, ranges.ErrReversed) {
-			return none, fmt.Errorf("%q %v, got %s", key, err, showValue(raw))
+			return none, fmt.Errorf("%q %v, got %s", key, err, ranges.Show(raw))
 		}
 		if err != nil {
 			return none, fmt.Errorf("%q must be a Kubernetes %s amount like %s, or a range like %s, got %s",
-				key, rt.what, rt.example, rt.rangeEx, showValue(raw))
+				key, rt.what, rt.example, rt.rangeEx, ranges.Show(raw))
 		}
 		target = r
-		source = showValue(raw)
+		source = ranges.Show(raw)
 	} else {
 		pct, ok := wholePercent(raw)
 		if !ok {
-			return none, fmt.Errorf("%q must be a whole number of 1 or more, got %s", key, showValue(raw))
+			return none, fmt.Errorf("%q must be a whole number of 1 or more, got %s", key, ranges.Show(raw))
 		}
 		envName, which := rt.requestEnv, "request"
 		if key == rt.limitKey {
@@ -192,13 +194,6 @@ func wholePercent(raw interface{}) (int64, bool) {
 	return int64(f), true
 }
 
-func showValue(raw interface{}) string {
-	if s, ok := raw.(string); ok {
-		return fmt.Sprintf("%q", s)
-	}
-	return fmt.Sprintf("%v", raw)
-}
-
 func sortedKeys(m map[string]interface{}) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -230,4 +225,17 @@ func formatBytes(b int64) string {
 		return "1 byte"
 	}
 	return s + " bytes"
+}
+
+// ErrEmptyEnv is getEnvInt's error for a variable that isn't set.
+var ErrEmptyEnv = errors.New("empty environment variable")
+
+// getEnvInt reads an integer environment variable, such as the Pod's CPU
+// limit in BADPOD_CPU_LIMIT.
+func getEnvInt(key string) (int, error) {
+	e := os.Getenv(key)
+	if e == "" {
+		return 0, ErrEmptyEnv
+	}
+	return strconv.Atoi(e)
 }

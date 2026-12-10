@@ -1,6 +1,8 @@
 package bads
 
 import (
+	"strings"
+
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 
 	"github.com/rs/zerolog/log"
@@ -28,4 +30,12 @@ func (le *logError) Verify() error {
 
 func (le *logError) BeBad() {
 	log.Error().Int("errorCount", le.BadCount).Msg(getConfigString(le.Config, "message", "This is BadPod's default error message"))
+}
+
+// getConfigString reads a string setting from a bad's config, or def.
+func getConfigString(config map[string]interface{}, key string, def string) string {
+	if val, ok := config[strings.ToLower(key)].(string); ok {
+		return val
+	}
+	return def
 }
