@@ -127,11 +127,11 @@ func (base *BaseBad) ident() events.BadInfo {
 	return events.BadInfo{Name: base.name, DisplayName: base.displayName, Kind: base.kind}
 }
 
-// Note reports something only this bad knows, as bad.note: msg is a short
+// Log reports something only this bad knows, as bad.log: msg is a short
 // fixed text, and the values go in fields. Safe to call from any goroutine.
-func (base *BaseBad) Note(level events.Level, msg string, fields map[string]any) {
+func (base *BaseBad) Log(level events.Level, msg string, fields map[string]any) {
 	b := base.ident()
-	events.Emit(events.Event{Type: events.BadNote, Bad: &b, Level: level, Message: msg, Fields: fields})
+	events.Emit(events.Event{Type: events.BadLog, Bad: &b, Level: level, Message: msg, Fields: fields})
 }
 
 // Target reports the amount this bad will aim for, such as "500m" or "40Mi",

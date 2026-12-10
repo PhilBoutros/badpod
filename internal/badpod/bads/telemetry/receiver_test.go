@@ -169,28 +169,28 @@ func (r *receiver) endpoint(t *testing.T) *url.URL {
 	return u
 }
 
-// notes collects bad.notes.
-type notes struct {
+// logs collects bad.log events.
+type logs struct {
 	mu  sync.Mutex
-	got []note
+	got []logLine
 }
 
-type note struct {
+type logLine struct {
 	level  events.Level
 	msg    string
 	fields map[string]any
 }
 
-func (n *notes) Note(level events.Level, msg string, fields map[string]any) {
+func (n *logs) Log(level events.Level, msg string, fields map[string]any) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.got = append(n.got, note{level, msg, fields})
+	n.got = append(n.got, logLine{level, msg, fields})
 }
 
-func (n *notes) find(msg string) []note {
+func (n *logs) find(msg string) []logLine {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	var out []note
+	var out []logLine
 	for _, x := range n.got {
 		if x.msg == msg {
 			out = append(out, x)

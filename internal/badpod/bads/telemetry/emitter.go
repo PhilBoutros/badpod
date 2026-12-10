@@ -30,21 +30,21 @@ const (
 	maxCatchUp      = 100 * time.Millisecond // a longer gap drops the calls beyond it
 	shutdownTimeout = 2 * time.Second        // for the final export when stopping
 	maxExportWait   = 30 * time.Second       // export timeout, retries included
-	noteEvery       = 10 * time.Second       // at most one "fell behind" note this often
-	errorNoteEvery  = time.Minute            // at most one export failure note this often
+	logEvery        = 10 * time.Second       // at most one "fell behind" log line this often
+	errorLogEvery   = time.Minute            // at most one export failure log line this often
 	meterName       = "github.com/PhilBoutros/badpod/emitTelemetry"
 )
 
-// Notifier reports something only this bad knows, as a bad.note.
-type Notifier interface {
-	Note(level events.Level, msg string, fields map[string]any)
+// Logger reports something only this bad knows, as a bad.log.
+type Logger interface {
+	Log(level events.Level, msg string, fields map[string]any)
 }
 
 // Emitter records Emit Telemetry's gauge through the OpenTelemetry SDK. Its
 // own goroutine owns the SDK; Apply, SetBad and Stop never block, so the bad's
 // goroutine is never held up. Only the latest request of each kind matters.
 type Emitter struct {
-	notes Notifier
+	logger Logger
 
 	mu      sync.Mutex
 	want    wanted
@@ -66,9 +66,9 @@ type wanted struct {
 	bad     bool
 }
 
-// NewEmitter returns an Emitter that reports notes to notes.
-func NewEmitter(notes Notifier) *Emitter {
-	return &Emitter{notes: notes, wake: make(chan struct{}, 1),
+// NewEmitter returns an Emitter that logs through logger.
+func NewEmitter(logger Logger) *Emitter {
+	return &Emitter{logger: logger, wake: make(chan struct{}, 1),
 		rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 }
 
@@ -167,7 +167,7 @@ func (e *Emitter) run() {
 			var err error
 			s, err = e.start(*w.cfg, w.version)
 			if err != nil {
-				e.notes.Note(events.LevelWarn, "couldn't start sending metrics", map[string]any{"error": err.Error()})
+				e.logger.Log(events.LevelWarn, "couldn't start sending metrics", map[string]any{"error": err.Error()})
 				ticker.Stop()
 				continue
 			}
@@ -185,7 +185,7 @@ func (e *Emitter) run() {
 				e.finish(s, "settings changed")
 				var err error
 				if s, err = e.start(*w.cfg, w.version); err != nil {
-					e.notes.Note(events.LevelWarn, "couldn't start sending metrics", map[string]any{"error": err.Error()})
+					e.logger.Log(events.LevelWarn, "couldn't start sending metrics", map[string]any{"error": err.Error()})
 					ticker.Stop()
 					continue
 				}
@@ -202,9 +202,9 @@ func (e *Emitter) callsOwed(s *session, elapsed time.Duration) {
 	if elapsed > maxCatchUp {
 		lost := (elapsed - maxCatchUp).Seconds()
 		s.stats.dropped += int64(s.gauge.mode.Rate * lost)
-		if now := time.Now(); now.Sub(s.stats.lastBehind) >= noteEvery {
+		if now := time.Now(); now.Sub(s.stats.lastBehind) >= logEvery {
 			s.stats.lastBehind = now
-			e.notes.Note(events.LevelWarn, "fell behind; some calls dropped",
+			e.logger.Log(events.LevelWarn, "fell behind; some calls dropped",
 				map[string]any{"droppedCalls": s.stats.dropped})
 		}
 		elapsed = maxCatchUp
@@ -273,7 +273,7 @@ func (e *Emitter) start(cfg Config, version int) (*session, error) {
 	opts := wordOpts(max(gc.Bad.Cardinality, gc.Baseline.Cardinality))
 	s := &session{cfg: cfg, version: version, provider: provider, exporter: counting,
 		gauge: &gauge{cfg: gc, inst: inst, opts: opts}}
-	e.notes.Note(events.LevelInfo, "sending metrics", map[string]any{
+	e.logger.Log(events.LevelInfo, "sending metrics", map[string]any{
 		"protocol": cfg.Protocol, "endpoint": cfg.Endpoint.Redacted(), "exportInterval": cfg.ExportInterval.String(),
 		"temporality": cfg.Temporality, "name": gc.Name,
 	})
@@ -306,7 +306,7 @@ func (e *Emitter) summary(s *session, why string) {
 	calls := s.gauge.made
 	s.gauge.made = 0
 	sent, failed, points := s.exporter.take()
-	e.notes.Note(events.LevelInfo, "metrics summary", map[string]any{
+	e.logger.Log(events.LevelInfo, "metrics summary", map[string]any{
 		"reason": why, "calls": calls, "droppedCalls": s.stats.dropped,
 		"exportsSent": sent, "exportsFailed": failed, "pointsSent": points,
 	})
@@ -432,27 +432,27 @@ func countPoints(rm *metricdata.ResourceMetrics) int {
 	return n
 }
 
-// errorNotes sends the SDK's own errors (failed exports among them) to the
-// log as one WARN note a minute at most, instead of the SDK's default of
+// errorLogger sends the SDK's own errors (failed exports among them) to the
+// log as one WARN line a minute at most, instead of the SDK's default of
 // printing each one. A failing collector never makes the bad misconfigured.
-type errorNotes struct {
-	notes Notifier
-	last  atomic.Int64
-	count atomic.Int64
+type errorLogger struct {
+	logger Logger
+	last   atomic.Int64
+	count  atomic.Int64
 }
 
-func (h *errorNotes) Handle(err error) {
+func (h *errorLogger) Handle(err error) {
 	if canceled(err) {
 		return
 	}
 	n := h.count.Add(1)
 	now := time.Now().UnixNano()
 	last := h.last.Load()
-	if now-last < int64(errorNoteEvery) || !h.last.CompareAndSwap(last, now) {
+	if now-last < int64(errorLogEvery) || !h.last.CompareAndSwap(last, now) {
 		return
 	}
 	h.count.Store(0)
-	h.notes.Note(events.LevelWarn, "couldn't send metrics", map[string]any{"error": firstLine(err), "errors": n})
+	h.logger.Log(events.LevelWarn, "couldn't send metrics", map[string]any{"error": firstLine(err), "errors": n})
 }
 
 // canceled reports whether err comes from an export cut off by the
@@ -472,8 +472,8 @@ func firstLine(err error) string {
 
 var setErrorHandler sync.Once
 
-// RouteSDKErrors sends the OpenTelemetry SDK's errors to notes. The SDK has
+// RouteSDKErrors sends the OpenTelemetry SDK's errors to logger. The SDK has
 // one global error handler, so only the first call has an effect.
-func RouteSDKErrors(notes Notifier) {
-	setErrorHandler.Do(func() { otel.SetErrorHandler(&errorNotes{notes: notes}) })
+func RouteSDKErrors(logger Logger) {
+	setErrorHandler.Do(func() { otel.SetErrorHandler(&errorLogger{logger: logger}) })
 }

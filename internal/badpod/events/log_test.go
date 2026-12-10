@@ -66,7 +66,7 @@ func TestEveryRouteLogsOneStandardLine(t *testing.T) {
 			b := testBad
 			e.Bad = &b
 		}
-		if typ == BadNote {
+		if typ == BadLog {
 			e.Message = "allocating memory"
 		}
 		Emit(e)
@@ -161,12 +161,12 @@ func TestNoteUsesItsOwnLevelAndFields(t *testing.T) {
 	setState(nil, PodInfo{})
 
 	b := BadInfo{Name: "highMemory", DisplayName: "High Memory", Kind: KindTimed}
-	e := Event{Type: BadNote, Bad: &b, Level: LevelWarn, Message: "couldn't allocate memory",
+	e := Event{Type: BadLog, Bad: &b, Level: LevelWarn, Message: "couldn't allocate memory",
 		Fields: map[string]any{"error": "boom"}}
 	Emit(e)
 	l := lines(t, buf)[0]
 	if l["level"] != "warn" || l["message"] != "High Memory: couldn't allocate memory" || l["error"] != "boom" {
-		t.Errorf("note line %v", l)
+		t.Errorf("bad.log line %v", l)
 	}
 
 	// The log-only fields never reach the dashboard.

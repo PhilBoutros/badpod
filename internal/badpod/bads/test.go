@@ -30,11 +30,11 @@ func (tb *testBad) BeBad() {
 	current, err := getCurrentMemory()
 
 	if err != nil {
-		tb.Note(events.LevelWarn, "couldn't read memory usage", map[string]any{"error": err.Error()})
+		tb.Log(events.LevelWarn, "couldn't read memory usage", map[string]any{"error": err.Error()})
 		return
 	}
 
-	tb.Note(events.LevelInfo, "current memory", map[string]any{"memory": formatBytes(int64(current))})
+	tb.Log(events.LevelInfo, "current memory", map[string]any{"memory": formatBytes(int64(current))})
 }
 
 func (tb *testBad) BeGood() {

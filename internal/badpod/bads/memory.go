@@ -59,7 +59,7 @@ func (hm *highMemory) BeBad() {
 	current, err := getCurrentMemory()
 
 	if err != nil {
-		hm.Note(events.LevelWarn, "couldn't read memory usage", map[string]any{"error": err.Error()})
+		hm.Log(events.LevelWarn, "couldn't read memory usage", map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -68,20 +68,20 @@ func (hm *highMemory) BeBad() {
 	delta := target - current
 
 	if delta <= 0 {
-		hm.Note(events.LevelWarn, "memory usage already above target", map[string]any{
+		hm.Log(events.LevelWarn, "memory usage already above target", map[string]any{
 			"memory": formatBytes(int64(current)), "target": formatBytes(int64(target)),
 		})
 		return
 	}
 
-	hm.Note(events.LevelInfo, "allocating memory", map[string]any{
+	hm.Log(events.LevelInfo, "allocating memory", map[string]any{
 		"allocate": formatBytes(int64(delta)), "target": formatBytes(int64(target)),
 	})
 
 	data, err := unix.Mmap(-1, 0, delta, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_PRIVATE|unix.MAP_ANONYMOUS)
 
 	if err != nil {
-		hm.Note(events.LevelWarn, "couldn't allocate memory", map[string]any{"error": err.Error()})
+		hm.Log(events.LevelWarn, "couldn't allocate memory", map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -94,7 +94,7 @@ func (hm *highMemory) BeBad() {
 }
 
 func (hm *highMemory) BeGood() {
-	hm.Note(events.LevelInfo, "freeing memory", nil)
+	hm.Log(events.LevelInfo, "freeing memory", nil)
 	if hm.dataAllocated {
 		unix.Munmap(hm.data)
 		hm.dataAllocated = false

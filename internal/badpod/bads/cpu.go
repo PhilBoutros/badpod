@@ -100,7 +100,7 @@ func monitorCpu(target int, hc *highCpu) {
 	run := TOTAL * time.Duration(perGoRoutineTarget) / 1000
 	sleep := TOTAL - run
 
-	hc.Note(events.LevelInfo, "starting CPU load", map[string]any{"target": formatMillicores(int64(target)),
+	hc.Log(events.LevelInfo, "starting CPU load", map[string]any{"target": formatMillicores(int64(target)),
 		"goroutines": goRoutineCount, "run": run.String(), "sleep": sleep.String()})
 
 	// Make a channel for each CPU generator
@@ -149,7 +149,7 @@ func monitorCpu(target int, hc *highCpu) {
 						sleep = min(sleep+STEP, TOTAL)
 					}
 
-					hc.Note(events.LevelDebug, "adjusting CPU load", map[string]any{
+					hc.Log(events.LevelDebug, "adjusting CPU load", map[string]any{
 						"averageCpu": formatMillicores(int64(avgCpu)), "deltaCpu": formatMillicores(int64(deltaCpu)),
 						"run": run.String(), "sleep": sleep.String(),
 					})
@@ -163,7 +163,7 @@ func monitorCpu(target int, hc *highCpu) {
 					}
 
 				} else {
-					hc.Note(events.LevelDebug, "CPU load on target", map[string]any{
+					hc.Log(events.LevelDebug, "CPU load on target", map[string]any{
 						"averageCpu": formatMillicores(int64(avgCpu)), "deltaCpu": formatMillicores(int64(deltaCpu)),
 					})
 				}

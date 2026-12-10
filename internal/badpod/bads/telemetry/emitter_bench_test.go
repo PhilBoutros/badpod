@@ -58,5 +58,5 @@ func sessionForBench(tb testing.TB, rate float64, cardinality int) (*session, *E
 	mode := Mode{Rate: rate, Cardinality: min(cardinality, maxCardinality), Min: 0, Max: 1e15}
 	s := &session{provider: provider, gauge: &gauge{cfg: Gauge{Name: "g", Bad: mode, Baseline: mode},
 		inst: inst, opts: wordOpts(mode.Cardinality), mode: mode}}
-	return s, NewEmitter(&notes{})
+	return s, NewEmitter(&logs{})
 }

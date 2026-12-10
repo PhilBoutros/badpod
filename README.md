@@ -494,7 +494,7 @@ Every line has the same shape:
 | `bad.misconfigured` | ERROR | no | a bad rejected its settings and is off (with `configError`) |
 | `bad.chance` | DEBUG | no | a bad rolled its chance (with `hit`) |
 | `bad.target` | INFO | no | High CPU or High Memory worked out its target |
-| `bad.note` | varies | no | something only one bad knows, such as High Memory allocating memory |
+| `bad.log` | varies | no | something only one bad knows, such as High Memory allocating memory |
 | `bads.starting`, `config.changed`, `logging.level`, `server.listening`, `http.request` | DEBUG or INFO | no | BadPod itself |
 
 The [Log error](#log-error) bad's line is the exception: it is the bad's output, so it keeps its own format.

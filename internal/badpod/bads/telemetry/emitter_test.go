@@ -53,7 +53,7 @@ func TestBaselineBadAndBackOverBothProtocols(t *testing.T) {
 			if protocol == ProtocolGRPC {
 				r = grpcReceiver(t)
 			}
-			n := &notes{}
+			n := &logs{}
 			e := NewEmitter(n)
 			e.Apply(testConfig(t, r, protocol, TemporalityDelta, queue))
 			defer e.Stop()
@@ -101,7 +101,7 @@ func TestTemporality(t *testing.T) {
 	}{{TemporalityCumulative, 4}, {TemporalityDelta, 1}} {
 		t.Run(c.temporality, func(t *testing.T) {
 			r := httpReceiver(t)
-			e := NewEmitter(&notes{})
+			e := NewEmitter(&logs{})
 			e.Apply(testConfig(t, r, ProtocolHTTP, c.temporality, queue))
 			defer e.Stop()
 			e.SetBad(true)
@@ -118,7 +118,7 @@ func TestTemporality(t *testing.T) {
 
 func TestRateIsTheRecordCallRate(t *testing.T) {
 	r := httpReceiver(t)
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	g := queue
 	g.Baseline.Rate = 300
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, g))
@@ -134,7 +134,7 @@ func TestRateIsTheRecordCallRate(t *testing.T) {
 
 func TestFractionalRatesCarryOver(t *testing.T) {
 	r := httpReceiver(t)
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	g := queue
 	g.Baseline.Rate = 5 // half a call a tick at most: needs the carry
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, g))
@@ -147,7 +147,7 @@ func TestFractionalRatesCarryOver(t *testing.T) {
 
 func TestZeroBaselineRateSendsNoPoints(t *testing.T) {
 	r := httpReceiver(t)
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	g := queue
 	g.Baseline.Rate = 0
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, g))
@@ -162,7 +162,7 @@ func TestZeroBaselineRateSendsNoPoints(t *testing.T) {
 
 func TestStopSendsAFinalExportThenNothing(t *testing.T) {
 	r := httpReceiver(t)
-	n := &notes{}
+	n := &logs{}
 	e := NewEmitter(n)
 	cfg := testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue)
 	cfg.ExportInterval = time.Hour // only the final export can arrive
@@ -171,7 +171,7 @@ func TestStopSendsAFinalExportThenNothing(t *testing.T) {
 	stopped := time.Now()
 	e.Stop()
 	r.waitFor(t, 0, 3*time.Second, "the final export", func(x export) bool { return len(x.points["app.queue.depth"]) == 1 })
-	waitNote(t, n, "metrics summary", "stopped")
+	waitLog(t, n, "metrics summary", "stopped")
 	if d := time.Since(stopped); d > 2*time.Second {
 		t.Errorf("stopping took %s, want under 2s", d)
 	}
@@ -185,7 +185,7 @@ func TestStopSendsAFinalExportThenNothing(t *testing.T) {
 
 func TestNewSettingsWaitForTheSpellToEnd(t *testing.T) {
 	r := httpReceiver(t)
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue))
 	defer e.Stop()
 	e.SetBad(true)
@@ -208,7 +208,7 @@ func TestNewSettingsWaitForTheSpellToEnd(t *testing.T) {
 
 func TestNewSettingsApplyAtOnceOutsideASpell(t *testing.T) {
 	r := httpReceiver(t)
-	n := &notes{}
+	n := &logs{}
 	e := NewEmitter(n)
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue))
 	defer e.Stop()
@@ -217,7 +217,7 @@ func TestNewSettingsApplyAtOnceOutsideASpell(t *testing.T) {
 	g.Baseline.Min, g.Baseline.Max = 42, 42
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, g))
 	r.waitFor(t, 0, 3*time.Second, "the new range", func(x export) bool { return inRange(x, "app.queue.depth", 1, 42, 42) })
-	waitNote(t, n, "metrics summary", "settings changed")
+	waitLog(t, n, "metrics summary", "settings changed")
 }
 
 // No OTEL_* variable changes where it sends, how, or the resource.
@@ -236,7 +236,7 @@ func TestOTELVariablesAreIgnored(t *testing.T) {
 	} {
 		t.Setenv(k, v)
 	}
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	e.Apply(testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue))
 	defer e.Stop()
 	x := r.waitFor(t, 0, 3*time.Second, "an export", func(x export) bool { return len(x.points) > 0 })
@@ -250,7 +250,7 @@ func TestOTELVariablesAreIgnored(t *testing.T) {
 
 func TestUnreachableCollectorKeepsGoing(t *testing.T) {
 	var failed atomic.Int64
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	e.onExport = func(_ metricdata.ResourceMetrics, err error) {
 		if err != nil {
 			failed.Add(1)
@@ -275,15 +275,15 @@ func TestUnreachableCollectorKeepsGoing(t *testing.T) {
 }
 
 func TestSDKErrorsAreRateLimitedNotes(t *testing.T) {
-	n := &notes{}
-	h := &errorNotes{notes: n}
+	n := &logs{}
+	h := &errorLogger{logger: n}
 	for range 100 {
 		h.Handle(errors.New("connection refused\nmore detail"))
 	}
 	h.Handle(fmt.Errorf("failed to upload metrics: %w", context.Canceled))
 	got := n.find("couldn't send metrics")
 	if len(got) != 1 || got[0].level != events.LevelWarn || got[0].fields["error"] != "connection refused" {
-		t.Errorf("notes %+v", got)
+		t.Errorf("logs %+v", got)
 	}
 }
 
@@ -330,7 +330,7 @@ func TestPickValueIsInclusive(t *testing.T) {
 
 func TestExportsEveryInterval(t *testing.T) {
 	r := httpReceiver(t)
-	e := NewEmitter(&notes{})
+	e := NewEmitter(&logs{})
 	cfg := testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue)
 	cfg.ExportInterval = time.Second
 	e.Apply(cfg)
@@ -368,7 +368,7 @@ func TestKeepsUpAtTheCap(t *testing.T) {
 		t.Skip("timing test: not under -race or -short")
 	}
 	r := httpReceiver(t)
-	n := &notes{}
+	n := &logs{}
 	e := NewEmitter(n)
 	cfg := testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue)
 	cfg.ExportInterval = time.Second
@@ -388,7 +388,7 @@ func TestKeepsUpAtTheCap(t *testing.T) {
 	}
 }
 
-func waitNote(t *testing.T, n *notes, msg, reason string) {
+func waitLog(t *testing.T, n *logs, msg, reason string) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -403,5 +403,5 @@ func waitNote(t *testing.T, n *notes, msg, reason string) {
 	for _, x := range n.find(msg) {
 		got = append(got, x.fields["reason"].(string))
 	}
-	t.Fatalf("no %q note with reason %q; got %s", msg, reason, strings.Join(got, ", "))
+	t.Fatalf("no %q log line with reason %q; got %s", msg, reason, strings.Join(got, ", "))
 }

@@ -56,7 +56,7 @@ func logEvent(e Event) {
 	level := r.level
 	phrase := r.phrase
 	switch {
-	case e.Type == BadNote:
+	case e.Type == BadLog:
 		phrase = e.Message
 		if e.Level != levelNone {
 			level = e.Level

@@ -89,7 +89,7 @@ type Event struct {
 	// "not included"; an empty list means no bads are enabled.
 	Bads *[]BadInfo `json:"bads,omitempty"`
 
-	// Log only, never sent. Level and Message are for bad.note; Fields are
+	// Log only, never sent. Level and Message are for bad.log; Fields are
 	// extra log fields for any event.
 	Level   Level          `json:"-"`
 	Message string         `json:"-"`

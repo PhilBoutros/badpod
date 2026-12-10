@@ -20,7 +20,7 @@ const (
 	BadConfigured    = "bad.configured"    // a bad accepted new settings
 	BadMisconfigured = "bad.misconfigured" // a bad rejected its settings
 	BadTarget        = "bad.target"        // a bad worked out its target amount
-	BadNote          = "bad.note"          // something only one bad knows about
+	BadLog           = "bad.log"           // something only one bad knows about
 
 	// BadPod's own workings.
 	BadsStarting    = "bads.starting"    // every bad's goroutine is starting
@@ -66,7 +66,7 @@ var routes = map[string]route{
 	BadConfigured:    {LevelInfo, false, "configured"}, // DEBUG when the bad is off
 	BadMisconfigured: {LevelError, false, "misconfigured, disabled"},
 	BadTarget:        {LevelInfo, false, "target set"},
-	BadNote:          {LevelInfo, false, ""}, // the bad sets the level and message
+	BadLog:           {LevelInfo, false, ""}, // the bad sets the level and message
 	BadsStarting:     {LevelDebug, false, "starting bads"},
 	ConfigChanged:    {LevelInfo, false, "config file changed"},
 	LoggingLevel:     {LevelInfo, false, "log level set"},
