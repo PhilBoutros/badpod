@@ -21,7 +21,7 @@ spec:
         app: badpod-dashboard
     spec:
       containers:
-      - image: pboutros/badpod-dashboard:2
+      - image: pboutros/badpod-dashboard:3
         imagePullPolicy: IfNotPresent
         name: badpod-dashboard
         env:

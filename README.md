@@ -69,7 +69,7 @@ kubectl apply \
   -f https://github.com/PhilBoutros/badpod/releases/latest/download/dashboard.yaml
 ```
 
-To install a particular release instead, replace `latest/download` with `download/<tag>`, for example `download/v2.3.0`.
+To install a particular release instead, replace `latest/download` with `download/<tag>`, for example `download/v3.0.0`.
 
 Then change what BadPod does by editing its config:
 
@@ -90,14 +90,14 @@ To change more than the config, such as the namespace, resources or image tag, u
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/PhilBoutros/badpod/deploy/badpod?ref=v2.3.0
-  - https://github.com/PhilBoutros/badpod/deploy/badpod/config?ref=v2.3.0
-  - https://github.com/PhilBoutros/badpod/deploy/dashboard?ref=v2.3.0
+  - https://github.com/PhilBoutros/badpod/deploy/badpod?ref=v3.0.0
+  - https://github.com/PhilBoutros/badpod/deploy/badpod/config?ref=v3.0.0
+  - https://github.com/PhilBoutros/badpod/deploy/dashboard?ref=v3.0.0
 images:
   - name: pboutros/badpod
-    newTag: "2.3.0"
+    newTag: "3.0.0"
   - name: pboutros/badpod-dashboard
-    newTag: "2.3.0"
+    newTag: "3.0.0"
 configMapGenerator:
   - name: badpod-config
     namespace: badpod-ns
@@ -115,6 +115,14 @@ The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pbout
 - `1.2` and `1`: the newest release in that minor or major line.
 - `latest`: the newest release.
 - `main`: the newest build from the `main` branch, not a release.
+
+### Upgrading from version 2
+Version 3 adds [Emit telemetry](#emit-telemetry) and [ranges](#ranges). Three changes can affect an existing setup:
+- **Log lines:** the event a bad logs for something only it knows, such as High Memory's "allocating memory", is now `bad.log`, where it was `bad.note`. Update any log queries or alerts that match `bad.note`.
+- **`exitCode` is checked:** the crash bads' `exitCode` must now be a whole number from 0 to 255, or a range. Before, any number was used as is and anything else silently became 1; now the bad is Misconfigured.
+- **No negative values:** a `duration`, `cpu` or `memory` written with a leading `-` is refused as malformed. These could never be negative in practice, so this only changes the error message.
+
+`pboutros/badpod:2` keeps version 2's behavior.
 
 ### Upgrading from version 1
 Version 2 changed how [Consume memory](#consume-memory) and [Consume CPU](#consume-cpu) are configured: amounts are now written in Kubernetes notation, and the `memoryUnits` and `cpuUnits` settings are gone. `pboutros/badpod:1` keeps the old format.

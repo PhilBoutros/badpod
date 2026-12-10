@@ -28,7 +28,7 @@ spec:
         app: badpod
     spec:
       containers:
-      - image: pboutros/badpod:2
+      - image: pboutros/badpod:3
         imagePullPolicy: IfNotPresent
         name: badpod
         ports:
