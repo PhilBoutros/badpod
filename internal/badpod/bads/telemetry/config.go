@@ -20,10 +20,8 @@ import (
 
 // Limits from the Spec.
 const (
-	maxGaugeRate   = 1_000  // Record calls a second, per gauge
-	maxTotalRate   = 5_000  // Record calls a second, all gauges together
-	maxTotalSeries = 20_000 // badpod.series values, all gauges together
-	maxValue       = 1e15   // largest gauge value, either sign
+	maxGaugeRate = 1_000 // Record calls a second
+	maxValue     = 1e15  // largest gauge value, either sign
 
 	minExportInterval = time.Second
 	maxExportInterval = 10 * time.Minute
@@ -44,78 +42,63 @@ type Config struct {
 	Endpoint       *url.URL
 	ExportInterval time.Duration
 	Temporality    string
-	Gauges         []Gauge
+	Gauge          Gauge
 }
 
-// Gauge is one gauge's checked settings.
+// Gauge is the gauge's checked settings.
 type Gauge struct {
 	Name     string
 	Bad      Mode // while bad
 	Baseline Mode // while not bad
 }
 
-// Mode is how a gauge is recorded while bad, or at baseline.
+// Mode is how the gauge is recorded while bad, or at baseline. The config
+// gives one value, so Min and Max are the same for now; the emitter still
+// picks from the range, both ends included.
 type Mode struct {
 	Rate        float64 // Record calls a second
 	Cardinality int     // how many words badpod.series uses
 	Min, Max    int64   // value range, both ends included
 }
 
-// rawConfig and rawGauge are what the config map decodes into, with the
-// Spec's defaults filled in first. Range values are decoded as float64 so a
-// decimal can be refused rather than silently truncated.
+// rawConfig is what the config map decodes into, with the Spec's defaults
+// filled in first. Numbers are decoded as float64 so a decimal can be refused
+// rather than silently truncated.
 type rawConfig struct {
-	Protocol       string           `mapstructure:"protocol"`
-	Endpoint       string           `mapstructure:"endpoint"`
-	ExportInterval time.Duration    `mapstructure:"exportInterval"`
-	Temporality    string           `mapstructure:"temporality"`
-	Gauges         []map[string]any `mapstructure:"gauges"`
-}
-
-type rawGauge struct {
-	Name                  string  `mapstructure:"name"`
-	RatePerSecond         float64 `mapstructure:"ratePerSecond"`
-	Cardinality           float64 `mapstructure:"cardinality"`
-	BaselineRatePerSecond float64 `mapstructure:"baselineRatePerSecond"`
-	BaselineCardinality   float64 `mapstructure:"baselineCardinality"`
-	Min                   float64 `mapstructure:"min"`
-	Max                   float64 `mapstructure:"max"`
-	BaselineMin           float64 `mapstructure:"baselineMin"`
-	BaselineMax           float64 `mapstructure:"baselineMax"`
+	Protocol              string        `mapstructure:"protocol"`
+	Endpoint              string        `mapstructure:"endpoint"`
+	ExportInterval        time.Duration `mapstructure:"exportInterval"`
+	Temporality           string        `mapstructure:"temporality"`
+	Name                  string        `mapstructure:"name"`
+	RatePerSecond         float64       `mapstructure:"ratePerSecond"`
+	Cardinality           float64       `mapstructure:"cardinality"`
+	Value                 float64       `mapstructure:"value"`
+	BaselineRatePerSecond float64       `mapstructure:"baselineRatePerSecond"`
+	BaselineCardinality   float64       `mapstructure:"baselineCardinality"`
+	BaselineValue         float64       `mapstructure:"baselineValue"`
 }
 
 func defaultConfig() rawConfig {
-	return rawConfig{Protocol: ProtocolHTTP, ExportInterval: 60 * time.Second, Temporality: TemporalityCumulative}
-}
-
-func defaultGauge() rawGauge {
-	return rawGauge{RatePerSecond: 10, Cardinality: 4, BaselineRatePerSecond: 1, BaselineCardinality: 4,
-		Min: 80, Max: 100, BaselineMin: 10, BaselineMax: 20}
+	return rawConfig{Protocol: ProtocolHTTP, ExportInterval: 60 * time.Second, Temporality: TemporalityCumulative,
+		RatePerSecond: 10, Cardinality: 4, Value: 100,
+		BaselineRatePerSecond: 1, BaselineCardinality: 4, BaselineValue: 10}
 }
 
 // settingNames maps lower-case keys (viper lower-cases them) to how they are
 // written in badpod-config.json, for messages.
 var settingNames = func() map[string]string {
 	names := map[string]string{}
-	for _, t := range []reflect.Type{reflect.TypeOf(rawConfig{}), reflect.TypeOf(rawGauge{})} {
-		for i := range t.NumField() {
-			tag := t.Field(i).Tag.Get("mapstructure")
-			names[strings.ToLower(tag)] = tag
-		}
+	t := reflect.TypeOf(rawConfig{})
+	for i := range t.NumField() {
+		tag := t.Field(i).Tag.Get("mapstructure")
+		names[strings.ToLower(tag)] = tag
 	}
 	return names
 }()
 
 // ParseConfig reads and checks Emit Telemetry's config map. The error, if
-// any, lists every problem in plain words; problems with one gauge start with
-// gauges[i] ("name").
+// any, lists every problem in plain words.
 func ParseConfig(raw map[string]any) (Config, error) {
-	// mapstructure would quietly turn a single object into a one-gauge list.
-	for k, v := range raw {
-		if _, isList := v.([]any); strings.EqualFold(k, "gauges") && !isList {
-			return Config{}, errors.New(`"gauges" must be a list, like [{"name": "app.queue.depth"}]`)
-		}
-	}
 	rc := defaultConfig()
 	if err := decode(raw, &rc); err != nil {
 		return Config{}, err
@@ -143,39 +126,7 @@ func ParseConfig(raw map[string]any) (Config, error) {
 	if cfg.Temporality != TemporalityCumulative && cfg.Temporality != TemporalityDelta {
 		add(`"temporality" must be "cumulative" or "delta", got %q`, rc.Temporality)
 	}
-
-	if len(rc.Gauges) == 0 {
-		add(`"gauges" must list at least one gauge`)
-	}
-	var rate, baseRate float64
-	var series, baseSeries int
-	names := map[string]int{}
-	for i, rawG := range rc.Gauges {
-		g, gProblems := parseGauge(rawG)
-		at := fmt.Sprintf("gauges[%d]", i)
-		if g.Name != "" {
-			at += fmt.Sprintf(" (%q)", g.Name)
-			if first, dup := names[g.Name]; dup {
-				gProblems = append(gProblems, fmt.Sprintf(`"name" is the same as gauges[%d]`, first))
-			} else {
-				names[g.Name] = i
-			}
-		}
-		for _, p := range gProblems {
-			add("%s: %s", at, p)
-		}
-		cfg.Gauges = append(cfg.Gauges, g)
-		rate += g.Bad.Rate
-		baseRate += g.Baseline.Rate
-		series += g.Bad.Cardinality
-		baseSeries += g.Baseline.Cardinality
-	}
-	if r := math.Max(rate, baseRate); r > maxTotalRate {
-		add(`the gauges' rates add up to %v calls a second; the most is %d`, r, maxTotalRate)
-	}
-	if s := max(series, baseSeries); s > maxTotalSeries {
-		add(`the gauges' cardinalities add up to %d series; the most is %d`, s, maxTotalSeries)
-	}
+	cfg.Gauge = parseGauge(rc, add)
 
 	if len(problems) > 0 {
 		return Config{}, errors.New(strings.Join(problems, "; "))
@@ -186,14 +137,8 @@ func ParseConfig(raw map[string]any) (Config, error) {
 // instrumentName is OpenTelemetry's rule for instrument names.
 var instrumentName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_./-]{0,254}$`)
 
-func parseGauge(raw map[string]any) (Gauge, []string) {
-	rg := defaultGauge()
-	if err := decode(raw, &rg); err != nil {
-		return Gauge{Name: nameOf(raw)}, []string{err.Error()}
-	}
-	var problems []string
-	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
-
+// parseGauge checks the gauge's settings, reporting problems to add.
+func parseGauge(rg rawConfig, add func(format string, args ...any)) Gauge {
 	g := Gauge{Name: strings.TrimSpace(rg.Name)}
 	switch {
 	case g.Name == "":
@@ -224,25 +169,21 @@ func parseGauge(raw map[string]any) (Gauge, []string) {
 		return int64(v)
 	}
 
+	bad := value("value", rg.Value)
+	baseline := value("baselineValue", rg.BaselineValue)
 	g.Bad = Mode{
 		Rate:        rate("ratePerSecond", rg.RatePerSecond),
 		Cardinality: cardinality("cardinality", rg.Cardinality),
-		Min:         value("min", rg.Min),
-		Max:         value("max", rg.Max),
+		Min:         bad,
+		Max:         bad,
 	}
 	g.Baseline = Mode{
 		Rate:        rate("baselineRatePerSecond", rg.BaselineRatePerSecond),
 		Cardinality: cardinality("baselineCardinality", rg.BaselineCardinality),
-		Min:         value("baselineMin", rg.BaselineMin),
-		Max:         value("baselineMax", rg.BaselineMax),
+		Min:         baseline,
+		Max:         baseline,
 	}
-	if rg.Min > rg.Max {
-		add(`"min" is greater than "max"`)
-	}
-	if rg.BaselineMin > rg.BaselineMax {
-		add(`"baselineMin" is greater than "baselineMax"`)
-	}
-	return g, problems
+	return g
 }
 
 // checkEndpoint parses the collector's URL. It isn't restricted to any hosts:
@@ -274,45 +215,6 @@ func (c Config) MetricsURL() string {
 	u.Path = strings.TrimRight(u.Path, "/") + "/v1/metrics"
 	u.RawPath = ""
 	return u.String()
-}
-
-// Summary describes gauges in a few words for the bad's status: the count and
-// the first names, cut off at about 200 characters. It never fails: a value
-// that isn't a list of gauges is returned as it is.
-func Summary(gauges any) any {
-	list, ok := gauges.([]any)
-	if !ok {
-		return gauges
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d:", len(list))
-	for i, g := range list {
-		name := "?"
-		if m, ok := g.(map[string]any); ok {
-			name = nameOf(m)
-		}
-		sep := " "
-		if i > 0 {
-			sep = ", "
-		}
-		if b.Len()+len(sep)+len(name) > 200 {
-			b.WriteString(", …")
-			break
-		}
-		b.WriteString(sep + name)
-	}
-	return b.String()
-}
-
-func nameOf(m map[string]any) string {
-	for k, v := range m {
-		if strings.EqualFold(k, "name") {
-			if s, ok := v.(string); ok {
-				return s
-			}
-		}
-	}
-	return ""
 }
 
 // decode reads raw into target, refusing keys target has no field for.

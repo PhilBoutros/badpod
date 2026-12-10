@@ -128,25 +128,3 @@ func TestActiveNotCalledForBadsWithoutIt(t *testing.T) {
 		Duration: 20 * time.Millisecond, BadLimit: 1}}
 	waitFor(t, f, "done", func(s events.BadInfo, _ bool) bool { return s.State == events.StateDone })
 }
-
-// fakeSummary reports a shortened config.
-type fakeSummary struct{ fakeTimed }
-
-func (f *fakeSummary) Go() { f.TimedBad.Go(f) }
-func (f *fakeSummary) StatusConfig(c map[string]any) map[string]any {
-	return map[string]any{"items": fmt.Sprintf("%d items", len(c["items"].([]any)))}
-}
-
-func TestStatusConfigReplacesTheReportedConfig(t *testing.T) {
-	f := &fakeSummary{fakeTimed{TimedBad: NewTimedBad("fake", "Fake")}}
-	go f.Go()
-	full := map[string]any{"items": []any{1, 2, 3}}
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 1, Interval: time.Hour, Duration: time.Second, Config: full}}
-	s := waitFor(t, f, "listed", func(_ events.BadInfo, listed bool) bool { return listed })
-	if s.Config["items"] != "3 items" {
-		t.Fatalf("reported config %v, want the summary", s.Config)
-	}
-	if len(full["items"].([]any)) != 3 || f.Config["items"] == nil {
-		t.Fatal("the bad's own config was changed")
-	}
-}

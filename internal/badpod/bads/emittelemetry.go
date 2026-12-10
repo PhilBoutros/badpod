@@ -1,13 +1,11 @@
 package bads
 
 import (
-	"maps"
-
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/telemetry"
 )
 
-// emitTelemetry sends generated gauges over OTLP. Unlike the other bads it
+// emitTelemetry sends a generated gauge over OTLP. Unlike the other bads it
 // works whenever it's enabled: baseline metrics while waiting, bad ones while
 // bad. See the README's Emit Telemetry section.
 type emitTelemetry struct {
@@ -48,13 +46,3 @@ func (et *emitTelemetry) Active(on bool) {
 
 func (et *emitTelemetry) BeBad()  { et.emitter.SetBad(true) }
 func (et *emitTelemetry) BeGood() { et.emitter.SetBad(false) }
-
-// StatusConfig reports the gauges as a short summary, so a long list can't
-// make the dashboard's heartbeat too large. See base.StatusConfigActor.
-func (et *emitTelemetry) StatusConfig(config map[string]any) map[string]any {
-	out := maps.Clone(config)
-	if g, ok := out["gauges"]; ok {
-		out["gauges"] = telemetry.Summary(g)
-	}
-	return out
-}

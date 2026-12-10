@@ -87,7 +87,6 @@ func (b *TimedBad) isActive() bool {
 }
 
 func (b *TimedBad) Go(ba TimedActor) {
-	b.attach(ba)
 	intervalTicker := time.NewTicker(maxDuration)
 	durationTimer := time.NewTimer(maxDuration)
 

@@ -51,14 +51,6 @@ type ActiveActor interface {
 	Active(on bool)
 }
 
-// StatusConfigActor is optional for any concrete bad. StatusConfig returns the
-// config to report in the bad's status, log lines and dashboard events in
-// place of the full config, for a bad whose config can be too long to send.
-// It must not change config, and must return a map the caller can keep.
-type StatusConfigActor interface {
-	StatusConfig(config map[string]any) map[string]any
-}
-
 // BaseBad holds what every kind of bad shares.
 type BaseBad struct {
 	name        string
@@ -73,10 +65,6 @@ type BaseBad struct {
 	// configError is why the latest settings were rejected, or "".
 	configError string
 
-	// statusConfig is the concrete bad's StatusConfig, or nil. Set by attach
-	// before the bad's goroutine reads any settings.
-	statusConfig func(map[string]any) map[string]any
-
 	// Latest status for dashboard snapshots. The bad's own goroutine writes
 	// it; Status reads it from other goroutines.
 	statusMu sync.Mutex
@@ -90,14 +78,6 @@ func newBaseBad(name, displayName, kind string) BaseBad {
 
 func (base *BaseBad) Name() string        { return base.name }
 func (base *BaseBad) DisplayName() string { return base.displayName }
-
-// attach picks up the optional hooks the concrete bad implements. Each kind's
-// Go calls it first.
-func (base *BaseBad) attach(ba any) {
-	if sc, ok := ba.(StatusConfigActor); ok {
-		base.statusConfig = sc.StatusConfig
-	}
-}
 
 // readSettings returns the raw settings at key, or nil when the config file
 // has none for this bad (it is then simply off).
@@ -201,11 +181,7 @@ func (base *BaseBad) info(f statusFields) events.BadInfo {
 		info.Duration = f.duration.String()
 	}
 	if len(base.Config) > 0 {
-		if base.statusConfig != nil {
-			info.Config = base.statusConfig(base.Config)
-		} else {
-			info.Config = maps.Clone(base.Config)
-		}
+		info.Config = maps.Clone(base.Config)
 	}
 	return info
 }

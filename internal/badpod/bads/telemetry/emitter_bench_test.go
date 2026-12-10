@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"fmt"
 	"math/rand/v2"
 	"testing"
 
@@ -23,8 +22,8 @@ func BenchmarkPickValue(b *testing.B) {
 // One Record call as the emitter makes it, on a provider that already holds
 // 5,000 series.
 func BenchmarkRecord(b *testing.B) {
-	s, e := sessionForBench(b, 1, 1000, maxCardinality)
-	g := s.gauges[0]
+	s, e := sessionForBench(b, 1000, maxCardinality)
+	g := s.gauge
 	ctx := context.Background()
 	for _, o := range g.opts { // every series present
 		g.inst.Record(ctx, 1, o)
@@ -35,38 +34,29 @@ func BenchmarkRecord(b *testing.B) {
 	}
 }
 
-// One 10 ms tick at the 5,000 calls a second cap: 50 calls, spread over 10
-// gauges and over 1,000. Target: under 1 ms, a tenth of the tick.
+// One 10 ms tick at the cap, 1,000 calls a second on 5,000 series: 10 calls.
+// Target: under 1 ms, a tenth of the tick.
 func BenchmarkTick(b *testing.B) {
-	for _, gauges := range []int{10, 1000} {
-		b.Run(fmt.Sprintf("%dGauges", gauges), func(b *testing.B) {
-			s, e := sessionForBench(b, gauges, 5000/float64(gauges), maxTotalSeries/gauges)
-			b.ReportAllocs()
-			for b.Loop() {
-				e.callsOwed(s, tick)
-			}
-		})
+	s, e := sessionForBench(b, maxGaugeRate, maxCardinality)
+	b.ReportAllocs()
+	for b.Loop() {
+		e.callsOwed(s, tick)
 	}
 }
 
-// sessionForBench builds a session of n gauges at rate calls a second and
-// cardinality words each, on a provider with a manual reader that never
-// exports.
-func sessionForBench(tb testing.TB, n int, rate float64, cardinality int) (*session, *Emitter) {
+// sessionForBench builds a session with a gauge at rate calls a second and
+// cardinality words, on a provider with a manual reader that never exports.
+func sessionForBench(tb testing.TB, rate float64, cardinality int) (*session, *Emitter) {
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(sdkmetric.NewManualReader()),
 		sdkmetric.WithCardinalityLimit(maxCardinality+1))
 	tb.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	meter := provider.Meter("bench")
-	s := &session{provider: provider}
-	for i := range n {
-		name := fmt.Sprintf("g%d", i)
-		inst, err := meter.Int64Gauge(name)
-		if err != nil {
-			tb.Fatal(err)
-		}
-		mode := Mode{Rate: rate, Cardinality: min(cardinality, maxCardinality), Min: 0, Max: 1e15}
-		s.gauges = append(s.gauges, &gauge{cfg: Gauge{Name: name, Bad: mode, Baseline: mode},
-			inst: inst, opts: wordOpts(mode.Cardinality), mode: mode})
+	inst, err := meter.Int64Gauge("g")
+	if err != nil {
+		tb.Fatal(err)
 	}
+	mode := Mode{Rate: rate, Cardinality: min(cardinality, maxCardinality), Min: 0, Max: 1e15}
+	s := &session{provider: provider, gauge: &gauge{cfg: Gauge{Name: "g", Bad: mode, Baseline: mode},
+		inst: inst, opts: wordOpts(mode.Cardinality), mode: mode}}
 	return s, NewEmitter(&notes{})
 }

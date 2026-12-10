@@ -31,7 +31,6 @@ const (
 	shutdownTimeout = 2 * time.Second        // for the final export when stopping
 	maxExportWait   = 30 * time.Second       // export timeout, retries included
 	noteEvery       = 10 * time.Second       // at most one "fell behind" note this often
-	maxGaugesListed = 50                     // more gauges than this: the summary gives only totals
 	errorNoteEvery  = time.Minute            // at most one export failure note this often
 	meterName       = "github.com/PhilBoutros/badpod/emitTelemetry"
 )
@@ -41,7 +40,7 @@ type Notifier interface {
 	Note(level events.Level, msg string, fields map[string]any)
 }
 
-// Emitter records Emit Telemetry's gauges through the OpenTelemetry SDK. Its
+// Emitter records Emit Telemetry's gauge through the OpenTelemetry SDK. Its
 // own goroutine owns the SDK; Apply, SetBad and Stop never block, so the bad's
 // goroutine is never held up. Only the latest request of each kind matters.
 type Emitter struct {
@@ -80,7 +79,7 @@ func (e *Emitter) Apply(cfg Config) {
 	e.update(func(w *wanted) { w.active, w.cfg = true, &cfg; w.version++ })
 }
 
-// SetBad switches every gauge to its bad settings, or back to baseline.
+// SetBad switches the gauge to its bad settings, or back to baseline.
 func (e *Emitter) SetBad(bad bool) { e.update(func(w *wanted) { w.bad = bad }) }
 
 // Stop stops all calls and shuts down the SDK, which sends one final export.
@@ -109,13 +108,13 @@ func (e *Emitter) current() wanted {
 	return e.want
 }
 
-// session is one provider with its gauges, from one Apply.
+// session is one provider with its gauge, from one Apply.
 type session struct {
 	cfg      Config
 	version  int
 	provider *sdkmetric.MeterProvider
 	exporter *countingExporter
-	gauges   []*gauge
+	gauge    *gauge
 	bad      bool
 	stats    stats
 }
@@ -202,9 +201,7 @@ func (e *Emitter) run() {
 func (e *Emitter) callsOwed(s *session, elapsed time.Duration) {
 	if elapsed > maxCatchUp {
 		lost := (elapsed - maxCatchUp).Seconds()
-		for _, g := range s.gauges {
-			s.stats.dropped += int64(g.mode.Rate * lost)
-		}
+		s.stats.dropped += int64(s.gauge.mode.Rate * lost)
 		if now := time.Now(); now.Sub(s.stats.lastBehind) >= noteEvery {
 			s.stats.lastBehind = now
 			e.notes.Note(events.LevelWarn, "fell behind; some calls dropped",
@@ -212,18 +209,16 @@ func (e *Emitter) callsOwed(s *session, elapsed time.Duration) {
 		}
 		elapsed = maxCatchUp
 	}
-	secs := elapsed.Seconds()
+	g := s.gauge
 	ctx := context.Background()
-	for _, g := range s.gauges {
-		g.owed += g.mode.Rate * secs
-		n := int(g.owed)
-		g.owed -= float64(n)
-		for range n {
-			g.inst.Record(ctx, pickValue(e.rng, g.mode.Min, g.mode.Max), g.opts[e.rng.IntN(g.mode.Cardinality)])
-		}
-		g.made += int64(n)
-		e.calls.Add(int64(n))
+	g.owed += g.mode.Rate * elapsed.Seconds()
+	n := int(g.owed)
+	g.owed -= float64(n)
+	for range n {
+		g.inst.Record(ctx, pickValue(e.rng, g.mode.Min, g.mode.Max), g.opts[e.rng.IntN(g.mode.Cardinality)])
 	}
+	g.made += int64(n)
+	e.calls.Add(int64(n))
 }
 
 // pickValue returns a whole number from min to max, both included, each
@@ -235,14 +230,13 @@ func pickValue(rng *rand.Rand, min, max int64) int64 {
 
 func (e *Emitter) setMode(s *session, bad bool) {
 	s.bad = bad
-	for _, g := range s.gauges {
-		if bad {
-			g.mode = g.cfg.Bad
-		} else {
-			g.mode = g.cfg.Baseline
-		}
-		g.owed = 0
+	g := s.gauge
+	if bad {
+		g.mode = g.cfg.Bad
+	} else {
+		g.mode = g.cfg.Baseline
 	}
+	g.owed = 0
 }
 
 func (e *Emitter) start(cfg Config, version int) (*session, error) {
@@ -270,19 +264,18 @@ func (e *Emitter) start(cfg Config, version int) (*session, error) {
 	)
 	meter := provider.Meter(meterName)
 
-	s := &session{cfg: cfg, version: version, provider: provider, exporter: counting}
-	for _, gc := range cfg.Gauges {
-		inst, err := meter.Int64Gauge(gc.Name)
-		if err != nil {
-			_ = provider.Shutdown(context.Background())
-			return nil, fmt.Errorf("gauge %q: %w", gc.Name, err)
-		}
-		opts := wordOpts(max(gc.Bad.Cardinality, gc.Baseline.Cardinality))
-		s.gauges = append(s.gauges, &gauge{cfg: gc, inst: inst, opts: opts})
+	gc := cfg.Gauge
+	inst, err := meter.Int64Gauge(gc.Name)
+	if err != nil {
+		_ = provider.Shutdown(context.Background())
+		return nil, fmt.Errorf("gauge %q: %w", gc.Name, err)
 	}
+	opts := wordOpts(max(gc.Bad.Cardinality, gc.Baseline.Cardinality))
+	s := &session{cfg: cfg, version: version, provider: provider, exporter: counting,
+		gauge: &gauge{cfg: gc, inst: inst, opts: opts}}
 	e.notes.Note(events.LevelInfo, "sending metrics", map[string]any{
 		"protocol": cfg.Protocol, "endpoint": cfg.Endpoint.Redacted(), "exportInterval": cfg.ExportInterval.String(),
-		"temporality": cfg.Temporality, "gauges": len(cfg.Gauges),
+		"temporality": cfg.Temporality, "name": gc.Name,
 	})
 	return s, nil
 }
@@ -307,26 +300,16 @@ func (e *Emitter) finish(s *session, why string) {
 	e.summary(s, why)
 }
 
-// summary reports calls made since the last summary, per gauge and in total,
-// with the exports sent and failed and the points they carried.
+// summary reports the calls made since the last summary, with the exports
+// sent and failed and the points they carried.
 func (e *Emitter) summary(s *session, why string) {
-	perGauge := map[string]int64{}
-	var total int64
-	for _, g := range s.gauges {
-		perGauge[g.cfg.Name] = g.made
-		total += g.made
-		g.made = 0
-	}
+	calls := s.gauge.made
+	s.gauge.made = 0
 	sent, failed, points := s.exporter.take()
-	fields := map[string]any{
-		"reason": why, "calls": total, "droppedCalls": s.stats.dropped,
+	e.notes.Note(events.LevelInfo, "metrics summary", map[string]any{
+		"reason": why, "calls": calls, "droppedCalls": s.stats.dropped,
 		"exportsSent": sent, "exportsFailed": failed, "pointsSent": points,
-	}
-	// Keep the log line a sensible size: there's no limit on gauges.
-	if len(perGauge) <= maxGaugesListed {
-		fields["callsPerGauge"] = perGauge
-	}
-	e.notes.Note(events.LevelInfo, "metrics summary", fields)
+	})
 	s.stats.dropped = 0
 }
 

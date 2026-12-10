@@ -20,7 +20,7 @@ import (
 // allows, to keep tests quick).
 func testConfig(t *testing.T, r *receiver, protocol, temporality string, g Gauge) Config {
 	return Config{Protocol: protocol, Endpoint: r.endpoint(t), ExportInterval: 100 * time.Millisecond,
-		Temporality: temporality, Gauges: []Gauge{g}}
+		Temporality: temporality, Gauge: g}
 }
 
 var queue = Gauge{Name: "app.queue.depth",
@@ -258,7 +258,7 @@ func TestUnreachableCollectorKeepsGoing(t *testing.T) {
 	}
 	u, _ := url.Parse("http://127.0.0.1:1")
 	e.Apply(Config{Protocol: ProtocolHTTP, Endpoint: u, ExportInterval: 100 * time.Millisecond,
-		Temporality: TemporalityDelta, Gauges: []Gauge{queue}})
+		Temporality: TemporalityDelta, Gauge: queue})
 	defer e.Stop()
 	deadline := time.Now().Add(3 * time.Second)
 	for failed.Load() == 0 && time.Now().Before(deadline) {
@@ -346,8 +346,8 @@ func TestExportsEveryInterval(t *testing.T) {
 
 // Our code adds no allocations to a call: the one there is is the SDK's.
 func TestOneCallAllocatesOnlyInTheSDK(t *testing.T) {
-	s, e := sessionForBench(t, 1, 1000, maxCardinality)
-	g := s.gauges[0]
+	s, e := sessionForBench(t, 1000, maxCardinality)
+	g := s.gauge
 	for _, o := range g.opts { // every series present, as in a running bad
 		g.inst.Record(context.Background(), 1, o)
 	}
@@ -360,8 +360,8 @@ func TestOneCallAllocatesOnlyInTheSDK(t *testing.T) {
 	}
 }
 
-// At the 5,000 calls a second cap the loop keeps up: within 2% and nothing
-// dropped. The race detector slows everything about ten times, so it's skipped
+// At the cap, 1,000 calls a second on 5,000 series, the loop keeps up: within
+// 2% and nothing dropped. The race detector slows everything about ten times, so it's skipped
 // there.
 func TestKeepsUpAtTheCap(t *testing.T) {
 	if raceEnabled || testing.Short() {
@@ -372,19 +372,16 @@ func TestKeepsUpAtTheCap(t *testing.T) {
 	e := NewEmitter(n)
 	cfg := testConfig(t, r, ProtocolHTTP, TemporalityDelta, queue)
 	cfg.ExportInterval = time.Second
-	cfg.Gauges = nil
-	for i := range 5 {
-		cfg.Gauges = append(cfg.Gauges, Gauge{Name: fmt.Sprintf("g%d", i),
-			Baseline: Mode{Rate: 1000, Cardinality: 4000, Min: 0, Max: 1e15}, Bad: Mode{Rate: 1, Cardinality: 1}})
-	}
+	cfg.Gauge = Gauge{Name: "g", Baseline: Mode{Rate: maxGaugeRate, Cardinality: maxCardinality, Min: 0, Max: 1e15},
+		Bad: Mode{Rate: 1, Cardinality: 1}}
 	e.Apply(cfg)
 	time.Sleep(300 * time.Millisecond)
 	start := e.Calls()
 	time.Sleep(3 * time.Second)
 	got := e.Calls() - start
 	e.Stop()
-	if got < 14_700 || got > 15_300 {
-		t.Errorf("%d calls in 3s, want 15,000 ± 2%%", got)
+	if got < 2_940 || got > 3_060 {
+		t.Errorf("%d calls in 3s, want 3,000 ± 2%%", got)
 	}
 	if behind := n.find("fell behind; some calls dropped"); len(behind) > 0 {
 		t.Errorf("dropped calls: %v", behind[0].fields)

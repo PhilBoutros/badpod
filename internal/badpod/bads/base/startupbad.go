@@ -98,7 +98,6 @@ func (b *StartupBad) EmitCrashing(exitCode int) { emitCrashing(b.refresh(), exit
 // Go runs the bad. ba must also have BeGood unless this is the one-shot
 // variant.
 func (b *StartupBad) Go(ba OneShotActor) {
-	b.attach(ba)
 	beGood := func() {
 		if g, ok := ba.(TimedActor); ok {
 			g.BeGood()

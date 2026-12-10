@@ -38,10 +38,11 @@ func lower(v any) any {
 const specExample = `{
 	"endpoint": "http://otel-collector.observability.svc:4318",
 	"exportInterval": "10s",
-	"gauges": [
-		{ "name": "app.queue.depth", "baselineMin": 0, "baselineMax": 5, "min": 500, "max": 1000 },
-		{ "name": "app.cpu.temperature", "ratePerSecond": 100, "cardinality": 2000, "baselineMin": 40, "baselineMax": 50, "min": 90, "max": 100 }
-	]
+	"name": "app.queue.depth",
+	"ratePerSecond": 100,
+	"cardinality": 2000,
+	"value": 1000,
+	"baselineValue": 5
 }`
 
 func TestSpecExampleAndDefaults(t *testing.T) {
@@ -50,33 +51,30 @@ func TestSpecExampleAndDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Protocol != ProtocolHTTP || cfg.Temporality != TemporalityCumulative || cfg.ExportInterval != 10*time.Second {
-		t.Errorf("top-level settings %+v", cfg)
+		t.Errorf("connection settings %+v", cfg)
 	}
 	if got := cfg.MetricsURL(); got != "http://otel-collector.observability.svc:4318/v1/metrics" {
 		t.Errorf("metrics URL %s", got)
 	}
-	q := cfg.Gauges[0]
+	// One value each: the range is that value at both ends.
 	want := Gauge{Name: "app.queue.depth",
-		Bad:      Mode{Rate: 10, Cardinality: 4, Min: 500, Max: 1000},
-		Baseline: Mode{Rate: 1, Cardinality: 4, Min: 0, Max: 5}}
-	if q != want {
-		t.Errorf("gauge 0 %+v, want %+v", q, want)
-	}
-	if c := cfg.Gauges[1]; c.Bad.Rate != 100 || c.Bad.Cardinality != 2000 || c.Bad.Min != 90 {
-		t.Errorf("gauge 1 %+v", c)
+		Bad:      Mode{Rate: 100, Cardinality: 2000, Min: 1000, Max: 1000},
+		Baseline: Mode{Rate: 1, Cardinality: 4, Min: 5, Max: 5}}
+	if cfg.Gauge != want {
+		t.Errorf("gauge %+v, want %+v", cfg.Gauge, want)
 	}
 
 	// Only a name: every default from the Spec.
-	cfg, err = ParseConfig(cfgJSON(t, `{"endpoint": "https://c:4318/base/", "gauges": [{"name": "g"}]}`))
+	cfg, err = ParseConfig(cfgJSON(t, `{"endpoint": "https://c:4318/base/", "name": "g"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.ExportInterval != 60*time.Second {
 		t.Errorf("default exportInterval %s", cfg.ExportInterval)
 	}
-	want = Gauge{Name: "g", Bad: Mode{10, 4, 80, 100}, Baseline: Mode{1, 4, 10, 20}}
-	if cfg.Gauges[0] != want {
-		t.Errorf("defaults %+v, want %+v", cfg.Gauges[0], want)
+	want = Gauge{Name: "g", Bad: Mode{10, 4, 100, 100}, Baseline: Mode{1, 4, 10, 10}}
+	if cfg.Gauge != want {
+		t.Errorf("defaults %+v, want %+v", cfg.Gauge, want)
 	}
 	if got := cfg.MetricsURL(); got != "https://c:4318/base/v1/metrics" {
 		t.Errorf("metrics URL with a base path: %s", got)
@@ -85,14 +83,12 @@ func TestSpecExampleAndDefaults(t *testing.T) {
 
 func TestAcceptedEdgeValues(t *testing.T) {
 	for _, c := range []string{
-		`{"protocol": "grpc", "temporality": "delta", "exportInterval": "1s", "endpoint": "http://c:4317", "gauges": [{"name": "g"}]}`,
-		`{"exportInterval": "10m", "endpoint": "http://c", "gauges": [{"name": "g", "min": 7, "max": 7}]}`,
-		`{"endpoint": "http://c", "gauges": [{"name": "g", "baselineRatePerSecond": 0, "ratePerSecond": 0.5}]}`,
-		`{"endpoint": "http://c", "gauges": [{"name": "a/b_c-d.e", "min": -1000000000000000, "max": 1000000000000000, "cardinality": 5000}]}`,
-		`{"endpoint": "http://c", "gauges": [{"name": "g", "min": 5e2, "max": 1e3}]}`,
-		// Exactly at the totals: 20,000 series, and 5,000 calls a second.
-		`{"endpoint": "http://c", "gauges": [{"name": "a", "cardinality": 5000}, {"name": "b", "cardinality": 5000}, {"name": "c", "cardinality": 5000}, {"name": "d", "cardinality": 5000}]}`,
-		`{"endpoint": "http://c", "gauges": [{"name": "a", "ratePerSecond": 1000}, {"name": "b", "ratePerSecond": 1000}, {"name": "c", "ratePerSecond": 1000}, {"name": "d", "ratePerSecond": 1000}, {"name": "e", "ratePerSecond": 1000}]}`,
+		`{"protocol": "grpc", "temporality": "delta", "exportInterval": "1s", "endpoint": "http://c:4317", "name": "g"}`,
+		`{"exportInterval": "10m", "endpoint": "http://c", "name": "g", "value": 7, "baselineValue": 7}`,
+		`{"endpoint": "http://c", "name": "g", "baselineRatePerSecond": 0, "ratePerSecond": 0.5}`,
+		`{"endpoint": "http://c", "name": "a/b_c-d.e", "value": 1000000000000000, "baselineValue": -1000000000000000, "cardinality": 5000}`,
+		`{"endpoint": "http://c", "name": "g", "value": 1e3, "baselineValue": 0}`,
+		`{"endpoint": "http://c", "name": "g", "ratePerSecond": 1000, "baselineRatePerSecond": 1000, "baselineCardinality": 5000}`,
 	} {
 		if _, err := ParseConfig(cfgJSON(t, c)); err != nil {
 			t.Errorf("%s: %v", c, err)
@@ -102,7 +98,7 @@ func TestAcceptedEdgeValues(t *testing.T) {
 
 // Every Misconfigured case in the Spec, each with the message it gives.
 func TestMisconfigured(t *testing.T) {
-	g := `"gauges": [{"name": "g"}]`
+	g := `"name": "g"`
 	e := `"endpoint": "http://c:4318"`
 	for _, c := range []struct{ config, want string }{
 		{`{"protocol": "udp", ` + e + `, ` + g + `}`, `"protocol" must be "http" or "grpc", got "udp"`},
@@ -120,37 +116,25 @@ func TestMisconfigured(t *testing.T) {
 
 		{`{"temporality": "sometimes", ` + e + `, ` + g + `}`, `"temporality" must be "cumulative" or "delta"`},
 
-		{`{` + e + `}`, `"gauges" must list at least one gauge`},
-		{`{` + e + `, "gauges": []}`, `"gauges" must list at least one gauge`},
-		{`{` + e + `, "gauges": {"name": "g"}}`, `"gauges" must be a list`},
+		{`{` + e + `}`, `"name" is required`},
+		{`{` + e + `, "name": "9lives"}`, `"name" must start with a letter`},
+		{`{` + e + `, "name": "has space"}`, `"name" must start with a letter`},
 
-		{`{` + e + `, "gauges": [{"ratePerSecond": 5}]}`, `gauges[0]: "name" is required`},
-		{`{` + e + `, "gauges": [{"name": "9lives"}]}`, `gauges[0] ("9lives"): "name" must start with a letter`},
-		{`{` + e + `, "gauges": [{"name": "has space"}]}`, `"name" must start with a letter`},
-		{`{` + e + `, "gauges": [{"name": "g"}, {"name": "g"}]}`, `gauges[1] ("g"): "name" is the same as gauges[0]`},
+		{`{` + e + `, ` + g + `, "value": 84.5}`, `"value" must be a whole number, got 84.5`},
+		{`{` + e + `, ` + g + `, "baselineValue": 2e15}`, `"baselineValue" must be between -10^15 and 10^15`},
+		{`{` + e + `, ` + g + `, "value": -2e15}`, `"value" must be between -10^15 and 10^15`},
 
-		{`{` + e + `, "gauges": [{"name": "g"}, {"name": "app.cpu.temperature", "min": 100, "max": 90}]}`,
-			`gauges[1] ("app.cpu.temperature"): "min" is greater than "max"`},
-		{`{` + e + `, "gauges": [{"name": "g", "baselineMin": 30}]}`, `"baselineMin" is greater than "baselineMax"`},
-
-		{`{` + e + `, "gauges": [{"name": "g", "min": 84.5}]}`, `"min" must be a whole number, got 84.5`},
-		{`{` + e + `, "gauges": [{"name": "g", "baselineMax": 2e15}]}`, `"baselineMax" must be between -10^15 and 10^15`},
-		{`{` + e + `, "gauges": [{"name": "g", "min": -2e15}]}`, `"min" must be between -10^15 and 10^15`},
-
-		{`{` + e + `, "gauges": [{"name": "g", "ratePerSecond": -1}]}`, `"ratePerSecond" must be between 0 and 1000, got -1`},
-		{`{` + e + `, "gauges": [{"name": "g", "baselineRatePerSecond": 1001}]}`, `"baselineRatePerSecond" must be between 0 and 1000`},
-		{`{` + e + `, "gauges": [{"name": "g", "cardinality": 5001}]}`, `"cardinality" must be a whole number between 1 and 5000, got 5001`},
-		{`{` + e + `, "gauges": [{"name": "g", "baselineCardinality": 0}]}`, `"baselineCardinality" must be a whole number between 1 and 5000`},
-		{`{` + e + `, "gauges": [{"name": "g", "cardinality": 2.5}]}`, `"cardinality" must be a whole number`},
-
-		{`{` + e + `, "gauges": [{"name": "a", "ratePerSecond": 1000}, {"name": "b", "ratePerSecond": 1000}, {"name": "c", "ratePerSecond": 1000}, {"name": "d", "ratePerSecond": 1000}, {"name": "e", "ratePerSecond": 1000}, {"name": "f", "ratePerSecond": 1}]}`,
-			`the gauges' rates add up to 5001 calls a second; the most is 5000`},
-		{`{` + e + `, "gauges": [{"name": "a", "baselineCardinality": 5000}, {"name": "b", "baselineCardinality": 5000}, {"name": "c", "baselineCardinality": 5000}, {"name": "d", "baselineCardinality": 5000}, {"name": "e", "baselineCardinality": 1}]}`,
-			`the gauges' cardinalities add up to 20001 series; the most is 20000`},
+		{`{` + e + `, ` + g + `, "ratePerSecond": -1}`, `"ratePerSecond" must be between 0 and 1000, got -1`},
+		{`{` + e + `, ` + g + `, "baselineRatePerSecond": 1001}`, `"baselineRatePerSecond" must be between 0 and 1000`},
+		{`{` + e + `, ` + g + `, "cardinality": 5001}`, `"cardinality" must be a whole number between 1 and 5000, got 5001`},
+		{`{` + e + `, ` + g + `, "baselineCardinality": 0}`, `"baselineCardinality" must be a whole number between 1 and 5000`},
+		{`{` + e + `, ` + g + `, "cardinality": 2.5}`, `"cardinality" must be a whole number`},
 
 		{`{` + e + `, ` + g + `, "colour": "red"}`, `"colour" isn't an Emit Telemetry setting`},
-		{`{` + e + `, "gauges": [{"name": "g", "rate": 5}]}`, `gauges[0] ("g"): "rate" isn't an Emit Telemetry setting`},
-		{`{` + e + `, "gauges": [{"name": "g", "ratePerSecond": "fast"}]}`, `"ratePerSecond" must be a number, got "fast"`},
+		// The old shape, a list of gauges, is just an unknown setting.
+		{`{` + e + `, "gauges": [{"name": "g"}]}`, `"gauges" isn't an Emit Telemetry setting`},
+		{`{` + e + `, ` + g + `, "min": 1, "max": 2}`, `"max" isn't an Emit Telemetry setting; "min" isn't an Emit Telemetry setting`},
+		{`{` + e + `, ` + g + `, "ratePerSecond": "fast"}`, `"ratePerSecond" must be a number, got "fast"`},
 		{`{"protocol": ["http"], ` + e + `, ` + g + `}`, `"protocol" has the wrong type`},
 	} {
 		_, err := ParseConfig(cfgJSON(t, c.config))
@@ -165,13 +149,12 @@ func TestMisconfigured(t *testing.T) {
 }
 
 func TestEveryProblemIsReported(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(t, `{"protocol": "x", "temporality": "y",
-		"gauges": [{"name": "g", "min": 1.5}, {"max": -1}]}`))
+	_, err := ParseConfig(cfgJSON(t, `{"protocol": "x", "temporality": "y", "value": 1.5, "cardinality": 0}`))
 	if err == nil {
 		t.Fatal("accepted")
 	}
-	for _, want := range []string{`"protocol"`, `"endpoint" is required`, `"temporality"`, `gauges[0] ("g"): "min" must be a whole number`,
-		`gauges[1]: "name" is required`, `gauges[1]: "min" is greater than "max"`} {
+	for _, want := range []string{`"protocol"`, `"endpoint" is required`, `"temporality"`, `"name" is required`,
+		`"value" must be a whole number`, `"cardinality" must be a whole number`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %q", want, err)
 		}
@@ -179,30 +162,9 @@ func TestEveryProblemIsReported(t *testing.T) {
 }
 
 func TestPasswordNeverEchoed(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(t, `{"endpoint": "https://me:hunter2@c", "gauges": [{"name": "g"}]}`))
+	_, err := ParseConfig(cfgJSON(t, `{"endpoint": "https://me:hunter2@c", "name": "g"}`))
 	if err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("error %v", err)
-	}
-}
-
-func TestSummary(t *testing.T) {
-	gauges := cfgJSON(t, specExample)["gauges"]
-	if got := Summary(gauges); got != "2: app.queue.depth, app.cpu.temperature" {
-		t.Errorf("summary %q", got)
-	}
-	if got := Summary("not a list"); got != "not a list" {
-		t.Errorf("summary of a non-list %v", got)
-	}
-
-	// 10,000 gauges: cut off at about 200 characters, and the whole status
-	// stays far below the dashboard's 64 KiB limit.
-	var many []any
-	for i := range 10_000 {
-		many = append(many, map[string]any{"name": "service.metric.number" + strings.Repeat("x", i%7)})
-	}
-	s := Summary(many).(string)
-	if !strings.HasPrefix(s, "10000: service.metric.number") || !strings.HasSuffix(s, ", …") || len(s) > 210 {
-		t.Errorf("summary of 10,000 gauges (%d bytes): %q", len(s), s)
 	}
 }
 
