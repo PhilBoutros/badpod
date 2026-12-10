@@ -87,7 +87,8 @@
       {#each schedule as s (s.label)}
         <div class="{box} rounded-base py-1">
           <dt class="text-surface-600-400 text-[10px] uppercase">{s.label}</dt>
-          <dd class="font-semibold">{s.value}</dd>
+          <!-- A range ("10s–30s") is longer, so it's a size smaller, at the same height. -->
+          <dd class="font-semibold {s.value?.includes('–') ? 'text-sm leading-6' : ''}">{s.value}</dd>
         </div>
       {/each}
     </dl>

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // raw builds settings the way viper returns them: lower-case keys, JSON types.
@@ -22,7 +24,7 @@ func TestDecodeValidSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tb.Chance != 50 || tb.Interval != 10*time.Second || tb.Duration != time.Minute || tb.BadLimit != 2 ||
+	if tb.Chance != 50 || tb.Interval != 10*time.Second || tb.Duration != ranges.Of(time.Minute) || tb.BadLimit != 2 ||
 		tb.ChanceLimit != 3 || tb.Config["cpu"] != 500.0 {
 		t.Fatalf("decoded %+v", tb)
 	}
@@ -77,6 +79,14 @@ func TestDecodeRejectsBadValues(t *testing.T) {
 		{"missing interval", raw("chance", 10.0, "duration", "1s"), `"interval" is required when "chance" is above 0`},
 		{"chance not a number", raw("chance", "lots", "interval", "1s", "duration", "1s"), `"chance" must be a whole number, got "lots"`},
 		{"negative limit", raw("chance", 10.0, "interval", "1s", "duration", "1s", "badLimit", -1.0), `"badLimit" must be 0 (no limit) or more, got -1`},
+		{"duration not a duration", raw("chance", 10.0, "interval", "1s", "duration", "soon"),
+			`"duration" must be a duration like "10s" or a range like "10s-30s", got "soon"`},
+		{"duration range reversed", raw("chance", 10.0, "interval", "1s", "duration", "30s-10s"),
+			`"duration" starts above where it ends, got "30s-10s"`},
+		{"duration range malformed", raw("chance", 10.0, "interval", "1s", "duration", "10s-"),
+			`"duration" must be a duration like "10s" or a range like "10s-30s", got "10s-"`},
+		{"duration range starting at 0", raw("chance", 10.0, "interval", "1s", "duration", "0s-10s"),
+			`"duration" is required when "chance" is above 0`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,6 +96,18 @@ func TestDecodeRejectsBadValues(t *testing.T) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
+	}
+
+	// A duration range, for Timed and Startup bads.
+	var tr TimedBehavior
+	if err := decode(raw("chance", 10.0, "interval", "1s", "duration", "10s - 30s"), &tr, "Timed", tr.check); err != nil ||
+		tr.Duration != (ranges.Range[time.Duration]{Min: 10 * time.Second, Max: 30 * time.Second}) {
+		t.Fatalf("timed range: %v, %v", tr.Duration, err)
+	}
+	var sr StartupBehavior
+	if err := decode(raw("chance", 10.0, "duration", "1s-2s"), &sr, "Startup", sr.check); err != nil ||
+		sr.Duration != (ranges.Range[time.Duration]{Min: time.Second, Max: 2 * time.Second}) {
+		t.Fatalf("startup range: %v, %v", sr.Duration, err)
 	}
 
 	// Chance 0 needs no interval or duration: the bad is just off.

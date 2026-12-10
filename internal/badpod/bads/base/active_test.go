@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // fakeActive records the order of BeBad, BeGood and Active calls.
@@ -60,7 +61,7 @@ func newActive() *fakeActive {
 
 func TestActiveFollowsEnableAndDisable(t *testing.T) {
 	f := newActive()
-	idle := TimedBehavior{Chance: 1, Interval: time.Hour, Duration: time.Second}
+	idle := TimedBehavior{Chance: 1, Interval: time.Hour, Duration: ranges.Of(time.Second)}
 
 	f.ch <- timedUpdate{behavior: idle}
 	f.waitLog(t, "active:true")
@@ -80,7 +81,7 @@ func TestActiveFollowsEnableAndDisable(t *testing.T) {
 
 func TestActiveStopsWhenMisconfigured(t *testing.T) {
 	f := newActive()
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 1, Interval: time.Hour, Duration: time.Second}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 1, Interval: time.Hour, Duration: ranges.Of(time.Second)}}
 	f.waitLog(t, "active:true")
 	f.ch <- timedUpdate{err: errors.New(`"chance" must be between 0 and 100, got 150`)}
 	f.waitLog(t, "active:true active:false")
@@ -91,7 +92,7 @@ func TestActiveFalseComesAfterTheLastSpellAtBadLimit(t *testing.T) {
 	// its end before Active(false).
 	f := newActive()
 	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond,
-		Duration: 100 * time.Millisecond, BadLimit: 1}}
+		Duration: ranges.Of(100 * time.Millisecond), BadLimit: 1}}
 	f.waitLog(t, "active:true bad good active:false")
 	if s, _ := f.Status(); s.State != events.StateDone {
 		t.Fatalf("state %s, want done", s.State)
@@ -101,13 +102,13 @@ func TestActiveFalseComesAfterTheLastSpellAtBadLimit(t *testing.T) {
 func TestActiveFalseComesAfterTheLastSpellAtChanceLimit(t *testing.T) {
 	f := newActive()
 	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond,
-		Duration: 100 * time.Millisecond, ChanceLimit: 1}}
+		Duration: ranges.Of(100 * time.Millisecond), ChanceLimit: 1}}
 	f.waitLog(t, "active:true bad good active:false")
 }
 
 func TestActiveFalseWaitsForTheSpellWhenChanceGoesToZero(t *testing.T) {
 	f := newActive()
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond, Duration: 200 * time.Millisecond}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond, Duration: ranges.Of(200 * time.Millisecond)}}
 	f.waitLog(t, "active:true bad")
 	f.ch <- timedUpdate{behavior: TimedBehavior{}} // chance 0 during the spell
 	f.waitLog(t, "active:true bad good active:false")
@@ -115,7 +116,7 @@ func TestActiveFalseWaitsForTheSpellWhenChanceGoesToZero(t *testing.T) {
 
 func TestActiveFalseComesAfterBeGoodWhenMisconfiguredWhileBad(t *testing.T) {
 	f := newActive()
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond, Duration: time.Hour}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond, Duration: ranges.Of(time.Hour)}}
 	f.waitLog(t, "active:true bad")
 	f.ch <- timedUpdate{err: errors.New("bad settings")}
 	f.waitLog(t, "active:true bad good active:false")
@@ -125,6 +126,6 @@ func TestActiveNotCalledForBadsWithoutIt(t *testing.T) {
 	// fakeTimed has no Active; it must run as before.
 	f := newTimed()
 	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond,
-		Duration: 20 * time.Millisecond, BadLimit: 1}}
+		Duration: ranges.Of(20 * time.Millisecond), BadLimit: 1}}
 	waitFor(t, f, "done", func(s events.BadInfo, _ bool) bool { return s.State == events.StateDone })
 }

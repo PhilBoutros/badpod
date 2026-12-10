@@ -3,13 +3,14 @@ package bads
 import (
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 
 	"golang.org/x/sys/unix"
 )
 
 type highMemory struct {
 	base.TimedBad
-	targetBytes   int
+	target        ranges.Range[int64] // bytes; picked from for each spell
 	data          []byte
 	dataAllocated bool
 }
@@ -45,8 +46,8 @@ func (hm *highMemory) Verify() error {
 		return err
 	}
 
-	hm.Target(formatBytes(bytes))
-	hm.targetBytes = int(bytes)
+	hm.Target(bytes.Format(formatBytes))
+	hm.target = bytes
 
 	return nil
 }
@@ -62,17 +63,19 @@ func (hm *highMemory) BeBad() {
 		return
 	}
 
-	delta := hm.targetBytes - current
+	// A whole number of MiB from the range, when one fits.
+	target := int(hm.target.PickStep(1 << 20))
+	delta := target - current
 
 	if delta <= 0 {
 		hm.Note(events.LevelWarn, "memory usage already above target", map[string]any{
-			"memory": formatBytes(int64(current)), "target": formatBytes(int64(hm.targetBytes)),
+			"memory": formatBytes(int64(current)), "target": formatBytes(int64(target)),
 		})
 		return
 	}
 
 	hm.Note(events.LevelInfo, "allocating memory", map[string]any{
-		"allocate": formatBytes(int64(delta)), "target": formatBytes(int64(hm.targetBytes)),
+		"allocate": formatBytes(int64(delta)), "target": formatBytes(int64(target)),
 	})
 
 	data, err := unix.Mmap(-1, 0, delta, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_PRIVATE|unix.MAP_ANONYMOUS)

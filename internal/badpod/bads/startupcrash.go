@@ -1,12 +1,15 @@
 package bads
 
 import (
-	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"os"
+
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 type startupCrash struct {
 	base.StartupBad
+	codes ranges.Range[int64] // the exit code, picked from when it crashes
 }
 
 func init() {
@@ -21,11 +24,16 @@ func (sc *startupCrash) Go() {
 }
 
 func (sc *startupCrash) Verify() error {
+	codes, err := exitCodes(sc.Config)
+	if err != nil {
+		return err
+	}
+	sc.codes = codes
 	return nil
 }
 
 func (sc *startupCrash) BeBad() {
-	code := getConfigInt(sc.Config, "exitCode", 1)
+	code := int(sc.codes.Pick())
 	sc.EmitCrashing(code)
 	os.Exit(code)
 }

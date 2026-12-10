@@ -7,6 +7,7 @@ import (
 
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 const maxDuration time.Duration = 1<<63 - 1
@@ -150,7 +151,8 @@ func (base *BaseBad) verify(ba OneShotActor) {
 // statusFields is what a kind of bad adds to its status.
 type statusFields struct {
 	state                                        string
-	interval, duration                           time.Duration
+	interval                                     time.Duration
+	duration                                     ranges.Range[time.Duration]
 	badCount, badLimit, chanceCount, chanceLimit int
 	nextChance, badUntil                         time.Time
 }
@@ -177,8 +179,8 @@ func (base *BaseBad) info(f statusFields) events.BadInfo {
 	if f.interval > 0 {
 		info.Interval = f.interval.String()
 	}
-	if f.duration > 0 {
-		info.Duration = f.duration.String()
+	if f.duration.Max > 0 {
+		info.Duration = f.duration.Format(time.Duration.String)
 	}
 	if len(base.Config) > 0 {
 		info.Config = maps.Clone(base.Config)

@@ -19,7 +19,10 @@ export interface BadInfo {
   displayName: string
   kind: BadKind
   chance: number
-  /** Go duration string, e.g. "10s" or "30h0m0s". Only sent for kinds that use it. */
+  /**
+   * Go duration string, e.g. "10s" or "30h0m0s". Only sent for kinds that use
+   * it. duration may also be a range, "10s-30s", picked from for each spell.
+   */
   interval?: string
   duration?: string
   badCount: number

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // StartupBad rolls its chance once, when the first settings arrive. On a hit
@@ -16,7 +17,7 @@ import (
 type StartupBad struct {
 	BaseBad
 	oneShot  bool
-	Duration time.Duration
+	Duration ranges.Range[time.Duration] // picked from for the spell
 
 	done         bool // chance has been rolled
 	triggered    bool // the roll hit
@@ -28,7 +29,7 @@ type StartupBad struct {
 
 type startupUpdate struct {
 	chance   int
-	duration time.Duration
+	duration ranges.Range[time.Duration]
 	config   map[string]interface{}
 	err      error
 }
@@ -136,10 +137,11 @@ func (b *StartupBad) Go(ba OneShotActor) {
 						ba.BeBad()
 					} else {
 						b.currentlyBad = true
-						b.badUntil = time.Now().Add(b.Duration)
+						spell := b.Duration.PickStep(time.Millisecond)
+						b.badUntil = time.Now().Add(spell)
 						b.emit(events.BadStarted)
 						ba.BeBad()
-						durationTimer.Reset(b.Duration)
+						durationTimer.Reset(spell)
 					}
 				} else {
 					beGood()

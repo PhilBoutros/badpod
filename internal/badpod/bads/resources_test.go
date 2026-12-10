@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 
 	"github.com/spf13/viper"
 )
@@ -35,7 +36,8 @@ var podEnv = fakeEnv(map[string]int{
 type targetCase struct {
 	name    string
 	config  map[string]interface{}
-	want    int64
+	want    int64               // a single amount
+	wantR   ranges.Range[int64] // or a range
 	wantErr string
 }
 
@@ -46,7 +48,7 @@ func runTargetCases(t *testing.T, rt resourceTarget, env func(string) (int, erro
 			got, err := rt.resolve(tc.config, env)
 			if tc.wantErr != "" {
 				if err == nil {
-					t.Fatalf("got %d, want error %q", got, tc.wantErr)
+					t.Fatalf("got %v, want error %q", got, tc.wantErr)
 				}
 				if err.Error() != tc.wantErr {
 					t.Fatalf("error\n got: %s\nwant: %s", err, tc.wantErr)
@@ -56,8 +58,12 @@ func runTargetCases(t *testing.T, rt resourceTarget, env func(string) (int, erro
 			if err != nil {
 				t.Fatalf("unexpected error: %s", err)
 			}
-			if got != tc.want {
-				t.Fatalf("got %d, want %d", got, tc.want)
+			want := ranges.Of(tc.want)
+			if tc.wantR.Max > 0 {
+				want = tc.wantR
+			}
+			if got != want {
+				t.Fatalf("got %v, want %v", got, want)
 			}
 		})
 	}
@@ -91,17 +97,31 @@ func TestCpuTarget(t *testing.T) {
 		{name: "unknown key", config: cfg{"cpu": "1", "foo": 1.0},
 			wantErr: `"foo" isn't a High CPU setting; use one of ` + oneOf},
 		{name: "not a quantity", config: cfg{"cpu": "500mb"},
-			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", got "500mb"`},
+			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", or a range like "500m-1500m", got "500mb"`},
 		{name: "words", config: cfg{"cpu": "abc"},
-			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", got "abc"`},
+			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", or a range like "500m-1500m", got "abc"`},
 		{name: "bool", config: cfg{"cpu": true},
-			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", got true`},
+			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", or a range like "500m-1500m", got true`},
 		{name: "too much", config: cfg{"cpu": "11"},
 			wantErr: `the CPU target must be between 1m and 10 CPUs, got 11 CPUs from "11"`},
 		{name: "zero", config: cfg{"cpu": "0"},
 			wantErr: `the CPU target must be between 1m and 10 CPUs, got 0m from "0"`},
 		{name: "negative", config: cfg{"cpu": "-500m"},
-			wantErr: `the CPU target must be between 1m and 10 CPUs, got -500m from "-500m"`},
+			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", or a range like "500m-1500m", got "-500m"`},
+		{name: "negative number", config: cfg{"cpu": -0.5},
+			wantErr: `the CPU target must be between 1m and 10 CPUs, got -500m from -0.5`},
+
+		{name: "range", config: cfg{"cpu": "500m-1500m"}, wantR: ranges.Range[int64]{Min: 500, Max: 1500}},
+		{name: "range, mixed units and spaces", config: cfg{"cpu": "500m - 2"}, wantR: ranges.Range[int64]{Min: 500, Max: 2000}},
+		{name: "range of one amount", config: cfg{"cpu": "1-1"}, want: 1000},
+		{name: "range reversed", config: cfg{"cpu": "1500m-500m"},
+			wantErr: `"cpu" starts above where it ends, got "1500m-500m"`},
+		{name: "range malformed", config: cfg{"cpu": "500m-"},
+			wantErr: `"cpu" must be a Kubernetes CPU amount like "500m" or "1.5", or a range like "500m-1500m", got "500m-"`},
+		{name: "range top too much", config: cfg{"cpu": "500m-11"},
+			wantErr: `the CPU target must be between 1m and 10 CPUs, got 11 CPUs from "500m-11"`},
+		{name: "range bottom too little", config: cfg{"cpu": "0-1"},
+			wantErr: `the CPU target must be between 1m and 10 CPUs, got 0m from "0-1"`},
 		{name: "percent too much", config: cfg{"percentCpuLimit": 1200.0},
 			wantErr: `the CPU target must be between 1m and 10 CPUs, got 12 CPUs from "percentCpuLimit": 1200`},
 		{name: "fractional percent", config: cfg{"percentCpuLimit": 50.5},
@@ -132,12 +152,17 @@ func TestMemoryTarget(t *testing.T) {
 		{name: "bottom of range", config: cfg{"memory": "1Mi"}, want: 1 << 20},
 		{name: "percent of request", config: cfg{"percentMemoryRequest": 50.0}, want: 16 << 20},
 		{name: "percent of limit", config: cfg{"percentMemoryLimit": 80.0}, want: 64 << 20 * 80 / 100},
+		{name: "range", config: cfg{"memory": "40Mi-1Gi"}, wantR: ranges.Range[int64]{Min: 40 << 20, Max: 1 << 30}},
+		{name: "range reversed", config: cfg{"memory": "200Mi-40Mi"},
+			wantErr: `"memory" starts above where it ends, got "200Mi-40Mi"`},
+		{name: "range top too much", config: cfg{"memory": "40Mi-11Gi"},
+			wantErr: `the memory target must be between 1Mi and 10Gi, got 11Gi from "40Mi-11Gi"`},
 
 		{name: "none", config: cfg{}, wantErr: "set one of " + oneOf},
 		{name: "old units key", config: cfg{"memory": 40.0, "memoryunits": "MB"},
 			wantErr: `"memoryUnits" is no longer used: give "memory" in Kubernetes notation, like "40Mi" or "1Gi", or use "percentMemoryRequest" or "percentMemoryLimit"`},
 		{name: "MB isn't Kubernetes", config: cfg{"memory": "40MB"},
-			wantErr: `"memory" must be a Kubernetes memory amount like "40Mi" or "1Gi", got "40MB"`},
+			wantErr: `"memory" must be a Kubernetes memory amount like "40Mi" or "1Gi", or a range like "40Mi-200Mi", got "40MB"`},
 		{name: "milli slip", config: cfg{"memory": "40m"},
 			wantErr: `the memory target must be between 1Mi and 10Gi, got 1 byte from "40m" ("m" means thousandths; megabytes are "M" or "Mi")`},
 		{name: "plain number is bytes", config: cfg{"memory": 40.0},

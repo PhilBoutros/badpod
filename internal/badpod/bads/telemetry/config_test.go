@@ -86,7 +86,9 @@ func TestAcceptedEdgeValues(t *testing.T) {
 		`{"protocol": "grpc", "temporality": "delta", "exportInterval": "1s", "endpoint": "http://c:4317", "name": "g"}`,
 		`{"exportInterval": "10m", "endpoint": "http://c", "name": "g", "value": 7, "baselineValue": 7}`,
 		`{"endpoint": "http://c", "name": "g", "baselineRatePerSecond": 0, "ratePerSecond": 0.5}`,
-		`{"endpoint": "http://c", "name": "a/b_c-d.e", "value": 1000000000000000, "baselineValue": -1000000000000000, "cardinality": 5000}`,
+		`{"endpoint": "http://c", "name": "a/b_c-d.e", "value": 1000000000000000, "baselineValue": 0, "cardinality": 5000}`,
+		`{"endpoint": "http://c", "name": "g", "value": "500-1000", "baselineValue": "0 - 5"}`,
+		`{"endpoint": "http://c", "name": "g", "value": "1000", "baselineValue": "0-1000000000000000"}`,
 		`{"endpoint": "http://c", "name": "g", "value": 1e3, "baselineValue": 0}`,
 		`{"endpoint": "http://c", "name": "g", "ratePerSecond": 1000, "baselineRatePerSecond": 1000, "baselineCardinality": 5000}`,
 	} {
@@ -120,9 +122,14 @@ func TestMisconfigured(t *testing.T) {
 		{`{` + e + `, "name": "9lives"}`, `"name" must start with a letter`},
 		{`{` + e + `, "name": "has space"}`, `"name" must start with a letter`},
 
-		{`{` + e + `, ` + g + `, "value": 84.5}`, `"value" must be a whole number, got 84.5`},
-		{`{` + e + `, ` + g + `, "baselineValue": 2e15}`, `"baselineValue" must be between -10^15 and 10^15`},
-		{`{` + e + `, ` + g + `, "value": -2e15}`, `"value" must be between -10^15 and 10^15`},
+		{`{` + e + `, ` + g + `, "value": 84.5}`, `"value" must be a whole number from 0 to 10^15, or a range like "500-1000", got 84.5`},
+		{`{` + e + `, ` + g + `, "baselineValue": 2e15}`, `"baselineValue" must be a whole number from 0 to 10^15, or a range like "500-1000", got 2000000000000000`},
+		{`{` + e + `, ` + g + `, "value": -5}`, `"value" must be a whole number from 0 to 10^15`},
+		{`{` + e + `, ` + g + `, "value": "-5"}`, `"value" must be a whole number from 0 to 10^15`},
+		{`{` + e + `, ` + g + `, "value": "-10-5"}`, `"value" must be a whole number from 0 to 10^15`},
+		{`{` + e + `, ` + g + `, "value": "500-"}`, `"value" must be a whole number from 0 to 10^15, or a range like "500-1000", got "500-"`},
+		{`{` + e + `, ` + g + `, "value": "5-2000000000000000"}`, `"value" must be a whole number from 0 to 10^15`},
+		{`{` + e + `, ` + g + `, "value": "1000-500"}`, `"value" starts above where it ends, got "1000-500"`},
 
 		{`{` + e + `, ` + g + `, "ratePerSecond": -1}`, `"ratePerSecond" must be between 0 and 1000, got -1`},
 		{`{` + e + `, ` + g + `, "baselineRatePerSecond": 1001}`, `"baselineRatePerSecond" must be between 0 and 1000`},
@@ -158,6 +165,19 @@ func TestEveryProblemIsReported(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %q", want, err)
 		}
+	}
+}
+
+func TestValueRanges(t *testing.T) {
+	cfg, err := ParseConfig(cfgJSON(t, `{"endpoint": "http://c", "name": "g", "value": "500-1000", "baselineValue": "3"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := cfg.Gauge.Bad; b.Min != 500 || b.Max != 1000 {
+		t.Errorf("bad range %+v", b)
+	}
+	if b := cfg.Gauge.Baseline; b.Min != 3 || b.Max != 3 {
+		t.Errorf("baseline %+v", b)
 	}
 }
 

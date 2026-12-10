@@ -1,12 +1,15 @@
 package bads
 
 import (
-	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"os"
+
+	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 type runtimeCrash struct {
 	base.OneShotBad
+	codes ranges.Range[int64] // the exit code, picked from when it crashes
 }
 
 func init() {
@@ -22,11 +25,16 @@ func (rc *runtimeCrash) Go() {
 }
 
 func (rc *runtimeCrash) Verify() error {
+	codes, err := exitCodes(rc.Config)
+	if err != nil {
+		return err
+	}
+	rc.codes = codes
 	return nil
 }
 
 func (rc *runtimeCrash) BeBad() {
-	code := getConfigInt(rc.Config, "exitCode", 1)
+	code := int(rc.codes.Pick())
 	rc.EmitCrashing(code)
 	os.Exit(code)
 }

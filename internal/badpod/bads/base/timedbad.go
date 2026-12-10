@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // TimedBad rolls its chance every Interval. On a hit it calls BeBad, stays bad
@@ -13,7 +14,7 @@ import (
 type TimedBad struct {
 	BaseBad
 	Interval    time.Duration
-	Duration    time.Duration
+	Duration    ranges.Range[time.Duration] // picked from for each spell
 	BadLimit    int
 	ChanceLimit int
 
@@ -145,11 +146,13 @@ func (b *TimedBad) Go(ba TimedActor) {
 
 			if !b.disabled() {
 				hit := rand.Intn(100) < b.Chance
+				var spell time.Duration
 				if hit {
 					b.BadCount++
 					// Set before the events below, so they carry it. A hit
-					// while already bad extends the time left.
-					b.badUntil = time.Now().Add(b.Duration)
+					// while already bad extends the time left, by a new pick.
+					spell = b.Duration.PickStep(time.Millisecond)
+					b.badUntil = time.Now().Add(spell)
 				}
 				b.chanceRolled(hit, b.fields())
 				if hit {
@@ -161,7 +164,7 @@ func (b *TimedBad) Go(ba TimedActor) {
 					} else {
 						b.emit(events.BadExtended)
 					}
-					durationTimer.Reset(b.Duration)
+					durationTimer.Reset(spell)
 				}
 			}
 

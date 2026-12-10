@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"github.com/mitchellh/mapstructure"
+
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // Limits from the Spec.
 const (
 	maxGaugeRate = 1_000 // Record calls a second
-	maxValue     = 1e15  // largest gauge value, either sign
+	maxValue     = 1e15  // largest gauge value; none is below 0
 
 	minExportInterval = time.Second
 	maxExportInterval = 10 * time.Minute
@@ -52,9 +54,9 @@ type Gauge struct {
 	Baseline Mode // while not bad
 }
 
-// Mode is how the gauge is recorded while bad, or at baseline. The config
-// gives one value, so Min and Max are the same for now; the emitter still
-// picks from the range, both ends included.
+// Mode is how the gauge is recorded while bad, or at baseline. Every call
+// records a value picked from Min to Max, both ends included; they're equal
+// when the config gives one value.
 type Mode struct {
 	Rate        float64 // Record calls a second
 	Cardinality int     // how many words badpod.series uses
@@ -72,16 +74,15 @@ type rawConfig struct {
 	Name                  string        `mapstructure:"name"`
 	RatePerSecond         float64       `mapstructure:"ratePerSecond"`
 	Cardinality           float64       `mapstructure:"cardinality"`
-	Value                 float64       `mapstructure:"value"`
+	Value                 any           `mapstructure:"value"`
 	BaselineRatePerSecond float64       `mapstructure:"baselineRatePerSecond"`
 	BaselineCardinality   float64       `mapstructure:"baselineCardinality"`
-	BaselineValue         float64       `mapstructure:"baselineValue"`
+	BaselineValue         any           `mapstructure:"baselineValue"`
 }
 
 func defaultConfig() rawConfig {
 	return rawConfig{Protocol: ProtocolHTTP, ExportInterval: 60 * time.Second, Temporality: TemporalityCumulative,
-		RatePerSecond: 10, Cardinality: 4, Value: 100,
-		BaselineRatePerSecond: 1, BaselineCardinality: 4, BaselineValue: 10}
+		RatePerSecond: 10, Cardinality: 4, BaselineRatePerSecond: 1, BaselineCardinality: 4}
 }
 
 // settingNames maps lower-case keys (viper lower-cases them) to how they are
@@ -159,29 +160,39 @@ func parseGauge(rg rawConfig, add func(format string, args ...any)) Gauge {
 		}
 		return int(v)
 	}
-	value := func(key string, v float64) int64 {
+	// A value is a whole number, or a range of them like "500-1000".
+	value := func(key string, raw any) ranges.Range[int64] {
+		r, err := ranges.Ints(raw)
 		switch {
-		case v != math.Trunc(v):
-			add(`"%s" must be a whole number, got %v`, key, v)
-		case math.Abs(v) > maxValue:
-			add(`"%s" must be between -10^15 and 10^15, got %v`, key, v)
+		case errors.Is(err, ranges.ErrReversed):
+			add(`"%s" %v, got %s`, key, err, ranges.Show(raw))
+		case err != nil || r.Max > maxValue:
+			add(`"%s" must be a whole number from 0 to 10^15, or a range like "500-1000", got %s`, key, ranges.Show(raw))
 		}
-		return int64(v)
+		return r
 	}
 
+	// Defaulted here, not in defaultConfig: mapstructure would decode a
+	// range string into a default's float64 and refuse it.
+	if rg.Value == nil {
+		rg.Value = 100.0
+	}
+	if rg.BaselineValue == nil {
+		rg.BaselineValue = 10.0
+	}
 	bad := value("value", rg.Value)
 	baseline := value("baselineValue", rg.BaselineValue)
 	g.Bad = Mode{
 		Rate:        rate("ratePerSecond", rg.RatePerSecond),
 		Cardinality: cardinality("cardinality", rg.Cardinality),
-		Min:         bad,
-		Max:         bad,
+		Min:         bad.Min,
+		Max:         bad.Max,
 	}
 	g.Baseline = Mode{
 		Rate:        rate("baselineRatePerSecond", rg.BaselineRatePerSecond),
 		Cardinality: cardinality("baselineCardinality", rg.BaselineCardinality),
-		Min:         baseline,
-		Max:         baseline,
+		Min:         baseline.Min,
+		Max:         baseline.Max,
 	}
 	return g
 }

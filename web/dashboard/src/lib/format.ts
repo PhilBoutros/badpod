@@ -16,9 +16,13 @@ export function until(iso: string, now: number): string {
   return since(new Date(now).toISOString(), Date.parse(iso))
 }
 
-/** Milliseconds in a Go duration string such as "1h30m", "250ms" or "1.5s". */
+/**
+ * Milliseconds in a Go duration string such as "1h30m", "250ms" or "1.5s".
+ * For a range like "10s-30s", its low end: the shortest it can be.
+ */
 export function durationMs(d: string | undefined): number | undefined {
   if (!d) return undefined
+  d = d.split('-')[0]
   const unit: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000, ms: 1, us: 0.001, 'µs': 0.001, ns: 0.000001 }
   let total = 0
   for (const [, n, u] of d.matchAll(/([\d.]+)(h|ms|m|s|us|µs|ns)/g)) total += parseFloat(n) * unit[u]
@@ -28,10 +32,15 @@ export function durationMs(d: string | undefined): number | undefined {
 /** Countdowns are skipped for intervals and durations this short. */
 export const MIN_COUNTDOWN_MS = 2000
 
-/** Shortens Go duration strings: "30h0m0s" → "30h", "5m0s" → "5m", "1m30s" stays. */
+/**
+ * Shortens Go duration strings: "30h0m0s" → "30h", "5m0s" → "5m", "1m30s"
+ * stays. A range is shortened at each end and shown with an en dash:
+ * "10s-1m0s" → "10s–1m".
+ */
 export function shortDuration(d: string | undefined): string | undefined {
   if (!d) return d
-  return d.replace(/(\d+[hm])0s$/, '$1').replace(/(\d+h)0m$/, '$1')
+  const short = (x: string) => x.replace(/(\d+[hm])0s$/, '$1').replace(/(\d+h)0m$/, '$1')
+  return d.split('-').map(short).join('–')
 }
 
 /** Skeleton preset classes for each pod status. */

@@ -1,7 +1,6 @@
 package bads
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -9,12 +8,14 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // resourceTarget describes how High CPU and High Memory read their target
 // from their config: exactly one of an absolute amount in Kubernetes notation
-// (parsed by Kubernetes' own resource package) or a whole percent of the
-// Pod's request or limit.
+// (parsed by Kubernetes' own resource package), or a range of them, or a
+// whole percent of the Pod's request or limit.
 type resourceTarget struct {
 	badName    string // "High CPU", for messages
 	what       string // "CPU" or "memory", for messages
@@ -23,6 +24,7 @@ type resourceTarget struct {
 	limitKey   string // "percentCpuLimit"
 	unitsKey   string // "cpuUnits": the old key, which gets a hint
 	example    string // `"500m" or "1.5"`
+	rangeEx    string // `"500m-1500m"`
 	requestEnv string // environment variable holding the Pod's request
 	limitEnv   string // environment variable holding the Pod's limit
 
@@ -43,6 +45,7 @@ var cpuTarget = resourceTarget{
 	limitKey:   "percentCpuLimit",
 	unitsKey:   "cpuUnits",
 	example:    `"500m" or "1.5"`,
+	rangeEx:    `"500m-1500m"`,
 	requestEnv: BADPOD_CPU_REQUEST,
 	limitEnv:   BADPOD_CPU_LIMIT,
 	value:      func(q resource.Quantity) int64 { return q.MilliValue() },
@@ -59,6 +62,7 @@ var memoryTarget = resourceTarget{
 	limitKey:   "percentMemoryLimit",
 	unitsKey:   "memoryUnits",
 	example:    `"40Mi" or "1Gi"`,
+	rangeEx:    `"40Mi-200Mi"`,
 	requestEnv: BADPOD_MEMORY_REQUEST,
 	limitEnv:   BADPOD_MEMORY_LIMIT,
 	value:      func(q resource.Quantity) int64 { return q.Value() },
@@ -73,9 +77,11 @@ var memoryTarget = resourceTarget{
 	},
 }
 
-// resolve checks the config and works out the target. env reads an integer
-// environment variable; it's only called when a percent key needs it.
-func (rt resourceTarget) resolve(config map[string]interface{}, env func(string) (int, error)) (int64, error) {
+// resolve checks the config and works out the target, a range when the
+// amount is one. env reads an integer environment variable; it's only called
+// when a percent key needs it.
+func (rt resourceTarget) resolve(config map[string]interface{}, env func(string) (int, error)) (ranges.Range[int64], error) {
+	var none ranges.Range[int64]
 	// Viper delivers keys lower-case; tests may not.
 	lower := make(map[string]interface{}, len(config))
 	for k, v := range config {
@@ -97,7 +103,7 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 		}
 	}
 	if len(problems) > 0 {
-		return 0, errors.New(strings.Join(problems, "; "))
+		return none, errors.New(strings.Join(problems, "; "))
 	}
 
 	// 2. Exactly one amount.
@@ -109,29 +115,33 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 	}
 	switch len(set) {
 	case 0:
-		return 0, fmt.Errorf("set one of %s", oneOf)
+		return none, fmt.Errorf("set one of %s", oneOf)
 	case 2:
-		return 0, fmt.Errorf("set only one of %s, not both %q and %q", oneOf, set[0], set[1])
+		return none, fmt.Errorf("set only one of %s, not both %q and %q", oneOf, set[0], set[1])
 	case 3:
-		return 0, fmt.Errorf("set only one of %s, not all three", oneOf)
+		return none, fmt.Errorf("set only one of %s, not all three", oneOf)
 	}
 	key := set[0]
 	raw := lower[strings.ToLower(key)]
 
 	// 3 and 4. A valid value, and the request or limit when a percent needs it.
-	var target int64
+	var target ranges.Range[int64]
 	var source string
 	if key == rt.amountKey {
-		q, err := parseQuantity(raw)
-		if err != nil {
-			return 0, fmt.Errorf("%q must be a Kubernetes %s amount like %s, got %s", key, rt.what, rt.example, showValue(raw))
+		r, err := ranges.Quantities(raw, rt.value)
+		if errors.Is(err, ranges.ErrReversed) {
+			return none, fmt.Errorf("%q %v, got %s", key, err, showValue(raw))
 		}
-		target = rt.value(q)
+		if err != nil {
+			return none, fmt.Errorf("%q must be a Kubernetes %s amount like %s, or a range like %s, got %s",
+				key, rt.what, rt.example, rt.rangeEx, showValue(raw))
+		}
+		target = r
 		source = showValue(raw)
 	} else {
 		pct, ok := wholePercent(raw)
 		if !ok {
-			return 0, fmt.Errorf("%q must be a whole number of 1 or more, got %s", key, showValue(raw))
+			return none, fmt.Errorf("%q must be a whole number of 1 or more, got %s", key, showValue(raw))
 		}
 		envName, which := rt.requestEnv, "request"
 		if key == rt.limitKey {
@@ -139,41 +149,27 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 		}
 		base, err := env(envName)
 		if errors.Is(err, ErrEmptyEnv) {
-			return 0, fmt.Errorf("%q needs the Pod's %s %s in the %s environment variable, which isn't set", key, rt.what, which, envName)
+			return none, fmt.Errorf("%q needs the Pod's %s %s in the %s environment variable, which isn't set", key, rt.what, which, envName)
 		}
 		if err != nil {
-			return 0, fmt.Errorf("%q needs the Pod's %s %s, but the %s environment variable couldn't be read: %v", key, rt.what, which, envName, err)
+			return none, fmt.Errorf("%q needs the Pod's %s %s, but the %s environment variable couldn't be read: %v", key, rt.what, which, envName, err)
 		}
-		target = int64(base) * pct / 100
+		target = ranges.Of(int64(base) * pct / 100)
 		source = fmt.Sprintf("%q: %d", key, pct)
 	}
 
-	// 5. A sensible range, whichever key was used.
-	if target < rt.min || target > rt.max {
-		hint := ""
-		if rt.hint != nil && key == rt.amountKey {
-			hint = rt.hint(raw)
+	// 5. A sensible amount, whichever key was used; for a range, both ends.
+	for _, v := range []int64{target.Min, target.Max} {
+		if v < rt.min || v > rt.max {
+			hint := ""
+			if rt.hint != nil && key == rt.amountKey {
+				hint = rt.hint(raw)
+			}
+			return none, fmt.Errorf("the %s target must be between %s and %s, got %s from %s%s",
+				rt.what, rt.format(rt.min), rt.format(rt.max), rt.format(v), source, hint)
 		}
-		return 0, fmt.Errorf("the %s target must be between %s and %s, got %s from %s%s",
-			rt.what, rt.format(rt.min), rt.format(rt.max), rt.format(target), source, hint)
 	}
 	return target, nil
-}
-
-// parseQuantity reads a string ("500m") or a JSON number (0.5) the way a Pod
-// spec does, using Kubernetes' own parser.
-func parseQuantity(raw interface{}) (resource.Quantity, error) {
-	var q resource.Quantity
-	switch raw.(type) {
-	case string, float64, float32, int, int64, int32:
-	default:
-		return q, errors.New("not a string or number")
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return q, err
-	}
-	return q, q.UnmarshalJSON(b)
 }
 
 // wholePercent accepts a whole number of 1 or more (JSON numbers arrive as

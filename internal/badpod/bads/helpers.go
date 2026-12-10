@@ -44,14 +44,3 @@ func getConfigString(config map[string]interface{}, key string, def string) stri
 	}
 	return def
 }
-
-func getConfigInt(config map[string]interface{}, key string, def int) int {
-	if config != nil {
-		key = strings.ToLower(key)
-		val, ok := config[key].(float64)
-		if ok {
-			return int(val)
-		}
-	}
-	return def
-}

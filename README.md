@@ -185,6 +185,19 @@ Each bad is one of three types, and each type accepts only the parameters it use
 | **One-Shot** | Every _interval_, rolls its _chance_; on a hit it does one thing, like logging an error or crashing. | chance, interval, chanceLimit, badLimit, config |
 | **Startup** | Rolls its _chance_ once, at startup; on a hit it misbehaves for _duration_. Startup Crash takes no duration. | chance, duration, config |
 
+#### Ranges
+Some settings take either one value or a **range**, written as a string `"min-max"`, such as `"10s-30s"`. BadPod picks a value from the range at random, evenly, with **both ends included**, and picks again each time:
+
+| Setting | Bads | Picked | Example |
+|---|---|---|---|
+| `duration` | every Timed and Startup bad | at the start of each bad spell; a hit that extends a spell picks again | `"10s-30s"` |
+| `cpu` | Consume CPU | at the start of each bad spell | `"250m-1"` |
+| `memory` | Consume memory | at the start of each bad spell | `"40Mi-200Mi"` |
+| `exitCode` | Crash on startup, Crash at runtime | when it crashes | `"1-5"` |
+| `value`, `baselineValue` | Emit telemetry | on every call, so the gauge moves around inside the range | `"500-1000"` |
+
+Spaces around the `-` are fine, and each end can use its own unit: `"90s - 2m"`, `"500m-2"`. The first number can't be above the second. No setting takes a negative value, so `-` only ever separates the two ends. Whole-number settings (`exitCode`, `value` and `baselineValue`) take a number, `3`, or a string, `"3"` or `"1-5"`.
+
 BadPod checks each bad's parameters when it reads `badpod-config.json`, and again whenever the file changes. If a bad has a parameter its type doesn't use (for example `duration` on `logError`), an invalid value (`"chance": 150`, `"interval": "ten"`), a missing `interval` or `duration` while its chance is above 0, `config` its bad can't use, or (for the CPU and memory bads) the container's CPU or memory usage can't be read from either cgroup v2 or cgroup v1, that bad is turned off and the problem is logged as an error. The other bads keep running. The dashboard shows the bad as **Misconfigured** with a description of the problem. Fixing the config turns it back on.
 
 #### Chance
@@ -199,8 +212,8 @@ BadPod checks each bad's parameters when it reads `badpod-config.json`, and agai
 
 #### Duration
 **JSON key:** `duration`  
-**Type:** string in Go's Duration [syntax](https://pkg.go.dev/time#ParseDuration).   
-**Description:** How long the bad keeps misbehaving once it starts. Only Timed and Startup bads (except Startup Crash) take a duration.  
+**Type:** string in Go's Duration [syntax](https://pkg.go.dev/time#ParseDuration), or a [range](#ranges) of them like `"10s-30s"`.  
+**Description:** How long the bad keeps misbehaving once it starts. Only Timed and Startup bads (except Startup Crash) take a duration. With a range, each spell lasts a different time.  
 
 #### Chance Limit
 **JSON key:** `chanceLimit`  
@@ -265,7 +278,7 @@ This Bad causes an ungraceful crash at container startup
 **Type:** Startup (one-shot)  
 **Parameters:** chance, config  
 **Extra Config:**  
-`exitCode` an integer exit code  
+`exitCode` the exit code, a whole number from 0 to 255, or a [range](#ranges) like `"1-5"`. Default 1.  
 
 ### Crash at runtime
 This Bad causes an ungraceful crash during normal container operation  
@@ -273,7 +286,7 @@ This Bad causes an ungraceful crash during normal container operation
 **Type:** One-Shot  
 **Parameters:** chance, interval, chanceLimit, badLimit, config  
 **Extra Config:**  
-`exitCode` an integer exit code  
+`exitCode` the exit code, a whole number from 0 to 255, or a [range](#ranges) like `"1-5"`, picked for each crash. Default 1.  
 
 ### Delay readiness
 This Bad causes the readiness endpoint to return 404 for a period after container startup  
@@ -327,7 +340,7 @@ This Bad consumes a fixed amount of memory
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:** exactly one of these **required**  
 `memory`  
-&nbsp;the target memory in [Kubernetes memory notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory), the same as a Pod's `resources`. For example `"40Mi"` (40 mebibytes), `"64M"` (64 megabytes) or `"1.5Gi"`.  
+&nbsp;the target memory in [Kubernetes memory notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory), the same as a Pod's `resources`. For example `"40Mi"` (40 mebibytes), `"64M"` (64 megabytes) or `"1.5Gi"`. Or a [range](#ranges) like `"40Mi-200Mi"`, picked for each spell; both ends must be from 1Mi to 10Gi.  
 `percentMemoryRequest`  
 &nbsp;a whole-number percent of the Pod's memory request. For example `120` means 120% of the request.  
 `percentMemoryLimit`  
@@ -358,7 +371,7 @@ This Bad consumes a fixed amount of CPU
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
 **Extra Config:** exactly one of these **required**  
 `cpu`  
-&nbsp;the target CPU in [Kubernetes CPU notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu), the same as a Pod's `resources`. For example `"250m"` (a quarter of a CPU), `"1.5"` or `2`.  
+&nbsp;the target CPU in [Kubernetes CPU notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu), the same as a Pod's `resources`. For example `"250m"` (a quarter of a CPU), `"1.5"` or `2`. Or a [range](#ranges) like `"250m-1"`, picked for each spell; both ends must be from 1m to 10 CPUs.  
 `percentCpuRequest`  
 &nbsp;a whole-number percent of the Pod's CPU request. For example `120` means 120% of the request.  
 `percentCpuLimit`  
@@ -406,13 +419,13 @@ The gauge's other settings sit alongside these, also in `config`:
 |---|---|---|
 | `ratePerSecond` | `Record` calls a second while bad, 0 to 1,000. Decimals are allowed: `0.5` is one call every 2 seconds. | 10 |
 | `cardinality` | how many series while bad, 1 to 5,000 | 4 |
-| `value` | the value recorded while bad | 100 |
+| `value` | the value recorded while bad, or a [range](#ranges) like `"500-1000"` | 100 |
 | `baselineRatePerSecond` | `Record` calls a second while not bad. 0 sends nothing between spells. | 1 |
 | `baselineCardinality` | how many series while not bad, 1 to 5,000 | 4 |
-| `baselineValue` | the value recorded while not bad | 10 |
+| `baselineValue` | the value recorded while not bad, or a range | 10 |
 
 **Notes:**  
-1. **Values** are whole numbers between -10^15 and 10^15. Every call records the current value: `value` during a bad spell, `baselineValue` otherwise.  
+1. **Values** are whole numbers from 0 to 10^15. Every call records `value` during a bad spell and `baselineValue` otherwise; for a range, each call picks again, so the gauge moves around inside it.  
 2. **Series are words.** Each call carries one attribute, `badpod.series` (`badpod_series` in Prometheus), and each distinct value is a series. The values are English words, not numbers, so series are easy to tell apart in a demo: `badpod.series=lantern`. A cardinality of N always uses the **first N words** of a fixed list of 5,000 built into BadPod, so it's repeatable across pods, restarts and versions: cardinality 4 is always `gold`, `glitter`, `wander` and `lost`. Each call picks one of the N words at random.  
 3. **Resource attributes.** Every export carries `service.name=badpod`, `k8s.pod.name`, `k8s.namespace.name`, `k8s.node.name` and `badpod.synthetic=true`, so everything this bad sends can be filtered out. They're set once for the whole export, so they add no series.  
 4. **Calls aren't data points.** `ratePerSecond` is how often BadPod calls the SDK's `Record`, not what reaches the collector. For a gauge, the SDK keeps only the last value of each series and sends that once every `exportInterval`, so most calls are never sent. For example, a gauge at 100 calls a second with a cardinality of 40 and an `exportInterval` of `"5s"` makes 500 calls between exports, but each export carries at most 40 data points, one per word. Change `exportInterval` and keep the rate to see the effect.  
@@ -503,7 +516,7 @@ Yes. Some possibilities:
 - Attempt to discover and call Kubernetes services in the same cluster
 
 ### The settings don't allow any randomness or chaos. Could that be added?
-`chance` already gives some variation in timing. The plan is to support ranges for most settings, with the actual value picked at random within the range.
+`chance` already gives some variation in timing, and [ranges](#ranges) let durations, amounts, exit codes and gauge values vary too.
 
 ## Contributing
 Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and try changes locally.

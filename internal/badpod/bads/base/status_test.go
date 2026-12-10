@@ -2,12 +2,14 @@ package base
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 // Fakes for each kind. BeBad/BeGood just count calls; verifyErr makes
@@ -80,7 +82,7 @@ func TestTimedBadGoesIdleBadDone(t *testing.T) {
 		t.Fatal("listed before any settings")
 	}
 	f.ch <- timedUpdate{behavior: TimedBehavior{
-		Chance: 100, Interval: 10 * time.Millisecond, Duration: 50 * time.Millisecond,
+		Chance: 100, Interval: 10 * time.Millisecond, Duration: ranges.Of(50 * time.Millisecond),
 		BadLimit: 1, Config: map[string]interface{}{"exitcode": 3},
 	}}
 
@@ -99,7 +101,7 @@ func TestTimedBadCountdownTimes(t *testing.T) {
 	f := newTimed()
 
 	// An hour-long interval: waiting, next chance about an hour away.
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: time.Hour, Duration: time.Second}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: time.Hour, Duration: ranges.Of(time.Second)}}
 	s := waitFor(t, f, "waiting", func(s events.BadInfo, listed bool) bool { return listed && s.State == events.StateIdle })
 	if s.NextChance == nil || s.BadUntil != nil {
 		t.Fatalf("waiting bad: nextChance=%v badUntil=%v", s.NextChance, s.BadUntil)
@@ -109,7 +111,7 @@ func TestTimedBadCountdownTimes(t *testing.T) {
 	}
 
 	// Every 20ms tick hits and extends a 200ms bad, so badUntil keeps moving.
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 20 * time.Millisecond, Duration: 200 * time.Millisecond}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 20 * time.Millisecond, Duration: ranges.Of(200 * time.Millisecond)}}
 	first := waitFor(t, f, "bad", func(s events.BadInfo, _ bool) bool { return s.State == events.StateBad && s.BadUntil != nil })
 	waitFor(t, f, "extended", func(s events.BadInfo, _ bool) bool {
 		return s.State == events.StateBad && s.BadUntil != nil && s.BadUntil.After(first.BadUntil.Add(30*time.Millisecond))
@@ -133,7 +135,7 @@ func TestOneShotBadFiresAndStopsAtLimit(t *testing.T) {
 func TestStartupBad(t *testing.T) {
 	f := &fakeStartup{StartupBad: NewStartupBad("fake", "Fake")}
 	go f.Go()
-	f.ch <- startupUpdate{chance: 100, duration: 30 * time.Millisecond}
+	f.ch <- startupUpdate{chance: 100, duration: ranges.Of(30 * time.Millisecond)}
 
 	s := waitFor(t, f, "bad", func(s events.BadInfo, listed bool) bool { return listed && s.State == events.StateBad })
 	if s.Kind != events.KindStartup || s.Duration != "30ms" || s.Interval != "" || s.BadUntil == nil {
@@ -164,7 +166,7 @@ func TestMisconfiguredBadIsListedThenRecovers(t *testing.T) {
 
 	// Start being bad, then get a broken config: it stops being bad, is off
 	// and is listed as misconfigured with the reason.
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond, Duration: time.Hour}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 10 * time.Millisecond, Duration: ranges.Of(time.Hour)}}
 	waitFor(t, f, "bad", func(s events.BadInfo, _ bool) bool { return s.State == events.StateBad })
 
 	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100}, err: errors.New(`"interval" is required when "chance" is above 0`)}
@@ -179,7 +181,7 @@ func TestMisconfiguredBadIsListedThenRecovers(t *testing.T) {
 	}
 
 	// A good config clears it.
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 50, Interval: time.Hour, Duration: time.Second}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 50, Interval: time.Hour, Duration: ranges.Of(time.Second)}}
 	s = waitFor(t, f, "recovered", func(s events.BadInfo, _ bool) bool { return s.State == events.StateIdle })
 	if s.ConfigError != "" || s.Chance != 50 {
 		t.Fatalf("recovered status: %+v", s)
@@ -189,7 +191,7 @@ func TestMisconfiguredBadIsListedThenRecovers(t *testing.T) {
 func TestVerifyErrorMarksMisconfigured(t *testing.T) {
 	f := &fakeTimed{TimedBad: NewTimedBad("fake", "Fake"), verifyErr: errors.New(`the "cpu" config value must be set`)}
 	go f.Go()
-	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 50, Interval: time.Hour, Duration: time.Second}}
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 50, Interval: time.Hour, Duration: ranges.Of(time.Second)}}
 	s := waitFor(t, f, "misconfigured", func(s events.BadInfo, listed bool) bool {
 		return listed && s.State == events.StateMisconfigured
 	})
@@ -202,4 +204,29 @@ func TestChanceZeroIsNotListed(t *testing.T) {
 	f := newTimed()
 	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 0}}
 	waitFor(t, f, "status with chance 0", func(s events.BadInfo, listed bool) bool { return s.Name == "fake" && !listed })
+}
+
+// A duration range gives each spell its own length, within the range.
+func TestDurationRangeVariesEachSpell(t *testing.T) {
+	f := newTimed()
+	f.ch <- timedUpdate{behavior: TimedBehavior{Chance: 100, Interval: 250 * time.Millisecond,
+		Duration: ranges.Range[time.Duration]{Min: 20 * time.Millisecond, Max: 200 * time.Millisecond}, BadLimit: 6}}
+	lengths := map[time.Duration]bool{}
+	for spell := 1; spell <= 6; spell++ {
+		s := waitFor(t, f, fmt.Sprintf("spell %d", spell), func(s events.BadInfo, _ bool) bool {
+			return s.State == events.StateBad && s.BadCount == spell
+		})
+		if s.Duration != "20ms-200ms" {
+			t.Fatalf("status duration %q", s.Duration)
+		}
+		// badUntil is set from the spell's pick just before lastStarted.
+		length := s.BadUntil.Sub(*s.LastStarted).Round(time.Millisecond)
+		if length < 19*time.Millisecond || length > 200*time.Millisecond {
+			t.Fatalf("spell %d lasts %s, outside 20ms-200ms", spell, length)
+		}
+		lengths[length] = true
+	}
+	if len(lengths) < 2 {
+		t.Errorf("every spell had the same length: %v", lengths)
+	}
 }

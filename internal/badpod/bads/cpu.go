@@ -5,12 +5,13 @@ import (
 
 	"github.com/PhilBoutros/badpod/internal/badpod/bads/base"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
+	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
 type highCpu struct {
 	base.TimedBad
 	stopCh           chan int
-	targetMillicores int
+	target           ranges.Range[int64] // millicores; picked from for each spell
 }
 
 type loadParams struct {
@@ -52,14 +53,14 @@ func (hc *highCpu) Verify() error {
 		return err
 	}
 
-	hc.Target(formatMillicores(millicores))
-	hc.targetMillicores = int(millicores)
+	hc.Target(millicores.Format(formatMillicores))
+	hc.target = millicores
 	return nil
 }
 
 func (hc *highCpu) BeBad() {
 	hc.stopCh = make(chan int)
-	go monitorCpu(hc.targetMillicores, hc)
+	go monitorCpu(int(hc.target.Pick()), hc)
 }
 
 func (hc *highCpu) BeGood() {
@@ -99,7 +100,8 @@ func monitorCpu(target int, hc *highCpu) {
 	run := TOTAL * time.Duration(perGoRoutineTarget) / 1000
 	sleep := TOTAL - run
 
-	hc.Note(events.LevelDebug, "starting CPU load", map[string]any{"goroutines": goRoutineCount, "run": run.String(), "sleep": sleep.String()})
+	hc.Note(events.LevelInfo, "starting CPU load", map[string]any{"target": formatMillicores(int64(target)),
+		"goroutines": goRoutineCount, "run": run.String(), "sleep": sleep.String()})
 
 	// Make a channel for each CPU generator
 	// and start each one
