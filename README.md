@@ -56,9 +56,9 @@ Each [release](https://github.com/PhilBoutros/badpod/releases) attaches three ma
 
 | File | What it holds | When to apply it |
 |---|---|---|
-| `badpod.yaml` | the `badpod-ns` Namespace, a Deployment with one BadPod and a LoadBalancer Service on port 8088 | to install, and again to upgrade |
+| `badpod.yaml` | the `badpod-ns` Namespace, a Deployment with one BadPod and a Service on port 8088 | to install, and again to upgrade |
 | `badpod-config.yaml` | the example config, as the `badpod-config` ConfigMap | once, when installing |
-| `dashboard.yaml` | the [dashboard](#dashboard), with a LoadBalancer Service on port 8090 | to install the dashboard, and again to upgrade it |
+| `dashboard.yaml` | the [dashboard](#dashboard), with a Service on port 8090 | to install the dashboard, and again to upgrade it |
 
 Install the newest release, with the dashboard:
 
@@ -70,6 +70,15 @@ kubectl apply \
 ```
 
 To install a particular release instead, replace `latest/download` with `download/<tag>`, for example `download/v3.0.0`.
+
+Both Services are `ClusterIP`, so nothing is reachable from outside the cluster. To open them from your machine, port-forward each in its own terminal:
+
+```sh
+kubectl -n badpod-ns port-forward svc/badpod-service 8088
+kubectl -n badpod-ns port-forward svc/badpod-dashboard 8090
+```
+
+Then BadPod is at http://localhost:8088 and the dashboard at http://localhost:8090. Don't expose the dashboard publicly: anyone who can reach it can post events to it.
 
 Then change what BadPod does by editing its config:
 
@@ -469,7 +478,7 @@ The dashboard (`pboutros/badpod-dashboard`) shows live what every BadPod is doin
 - the BadPod and dashboard versions
 - one panel per BadPod Pod (active, stale, crashed or terminated), with a card for every enabled bad: its state (bad now, waiting or done), chance, interval, duration, config, counters and when it last fired
 
-[dashboard.yaml](deploy/dashboard/dashboard.yaml) deploys it with a LoadBalancer Service on port 8090. BadPods send it events over HTTP when `BADPOD_DASHBOARD_URL` is set, as [badpod.yaml](deploy/badpod/badpod.yaml) does; without it they send nothing. Every heartbeat (every 10s, or every second while counters change) carries the status of all enabled bads, so a dashboard that starts late catches up within seconds.
+[dashboard.yaml](deploy/dashboard/dashboard.yaml) deploys it with a ClusterIP Service on port 8090; see the [Quick start](#quick-start) to open it. Its event endpoint has no authentication, so keep it inside the cluster. BadPods send it events over HTTP when `BADPOD_DASHBOARD_URL` is set, as [badpod.yaml](deploy/badpod/badpod.yaml) does; without it they send nothing. Every heartbeat (every 10s, or every second while counters change) carries the status of all enabled bads, so a dashboard that starts late catches up within seconds.
 
 Its settings are environment variables:
 - `DASHBOARD_CLUSTER_NAME`: the cluster name to show in the header. A Pod can't find out its cluster's name, so set it yourself; when it's empty, as in the published manifest, the header leaves it out.

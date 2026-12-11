@@ -1,7 +1,7 @@
 # BadPod: its Namespace, Deployment and Service. Its config, the badpod-config
 # ConfigMap, is separate (config/), so upgrading BadPod never replaces it.
 #
-# The image is the newest 2.x release. Releases attach a copy of this file
+# The image is the newest 3.x release. Releases attach a copy of this file
 # pinned to their exact version; with Kustomize, set the tag with `images:`.
 kind: Namespace
 apiVersion: v1
@@ -27,10 +27,19 @@ spec:
       labels:
         app: badpod
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - image: pboutros/badpod:3
         imagePullPolicy: IfNotPresent
         name: badpod
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
         ports:
         - name: badpod-port
           containerPort: 8088
@@ -88,13 +97,15 @@ spec:
           configMap:
             name: badpod-config
 ---
+# Reachable only inside the cluster. From your machine:
+#   kubectl -n badpod-ns port-forward svc/badpod-service 8088
 apiVersion: v1
 kind: Service
 metadata:
   name: badpod-service
   namespace: badpod-ns
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   ports:
   - port: 8088
     targetPort: 8088

@@ -14,9 +14,28 @@ env:
   # Use docker.io for Docker Hub if empty
   REGISTRY: docker.io
 
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
+# Third-party actions are pinned to a commit SHA, which can't be moved the way
+# a tag can, with the release it is in a comment. Dependabot keeps them current.
 jobs:
+  # Reports known vulnerabilities in the Go code and its dependencies, counting
+  # only those in code BadPod or the dashboard actually call.
+  govulncheck:
+    name: Check Go dependencies for vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run govulncheck
+        uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+        with:
+          go-version-file: go.mod
+
   push_to_registry:
     name: Build and Push ${{ matrix.image }} to Docker Hub
+    # No image is built or pushed while govulncheck reports a vulnerability.
+    needs: govulncheck
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -28,7 +47,7 @@ jobs:
             image: pboutros/badpod-dashboard
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history and tags, for git describe below.
           fetch-depth: 0
@@ -38,17 +57,20 @@ jobs:
         run: echo "version=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Pull requests from forks get no secrets, so they skip logging in and
+      # the Scout scan (which needs a Docker Hub login) and only build.
       - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ matrix.image }}
           # Push to main:       main
@@ -67,7 +89,7 @@ jobs:
       # Build into the local Docker daemon first so Scout can scan the image
       # before anything is pushed.
       - name: Build Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: "{{defaultContext}}"
           file: build/${{ matrix.app }}/Dockerfile
@@ -78,7 +100,8 @@ jobs:
 
       # Fail the job, and skip the push, if the image has any critical CVEs.
       - name: Scan image with Docker Scout
-        uses: docker/scout-action@v1
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/scout-action@4bbf17a9da65a7b5497361bb407e88cc9548f69c # v1.28.0
         with:
           command: cves
           image: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
@@ -91,7 +114,7 @@ jobs:
       # built and scanned but never pushed.
       - name: Push Docker image
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: "{{defaultContext}}"
           file: build/${{ matrix.app }}/Dockerfile
@@ -115,7 +138,7 @@ jobs:
       contents: write
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Render the manifests with this version's images
         run: scripts/release-manifests.sh "${GITHUB_REF_NAME#v}" dist

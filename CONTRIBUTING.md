@@ -33,7 +33,7 @@ Both binaries are stamped with a version at build time from `git describe --tags
 ## Trying a change in Minikube
 These scripts are for development with [Minikube](https://minikube.sigs.k8s.io/), not for installing BadPod (see the README's [Quick start](README.md#quick-start) for that). They always use the `minikube` kubectl context, whatever your current context is.
 
-- `scripts/deploy.sh <badpod|dashboard|all>` builds the images inside Minikube and rolls them out: it renders `deploy/<app>` with Kustomize, swaps in the local image, and for BadPod also applies its config: your repo-root `badpod-config.json` if there is one, otherwise the example from `deploy/badpod/config`. Each deploy replaces the live config, so put lasting test settings in that file rather than editing the ConfigMap. Run `minikube tunnel` to reach BadPod on `localhost:8088` and the dashboard on `localhost:8090`.
+- `scripts/deploy.sh <badpod|dashboard|all>` builds the images inside Minikube and rolls them out: it renders `deploy/<app>` with Kustomize, swaps in the local image, and for BadPod also applies its config: your repo-root `badpod-config.json` if there is one, otherwise the example from `deploy/badpod/config`. Each deploy replaces the live config, so put lasting test settings in that file rather than editing the ConfigMap. To reach BadPod on `localhost:8088` and the dashboard on `localhost:8090`, run `kubectl --context minikube -n badpod-ns port-forward svc/badpod-service 8088` and `... svc/badpod-dashboard 8090`, each in its own terminal.
 - `scripts/fast-restarts.sh [2s]` shortens how long Minikube waits before restarting a crashed container (normally 10s, 20s, 40s and so on, up to 5 minutes), which helps when trying the crash bads. `minikube start` resets it, so run it again after; `--reset` restores the default.
 - `scripts/scout.sh <badpod|dashboard|all>` scans the images deployed in Minikube with [Docker Scout](https://docs.docker.com/scout/). It needs the Scout CLI plugin ([releases](https://github.com/docker/scout-cli/releases)) and a `docker login` with a Docker Hub personal access token. Extra arguments go to `docker scout cves`, for example `scripts/scout.sh all --only-severity critical,high`.
 
@@ -52,7 +52,7 @@ Releases are made by pushing a `v1.2.3` Git tag. CI then:
 - builds, scans and pushes both images with the tags listed in the README's [Images and versions](README.md#images-and-versions)
 - creates the GitHub release, with `badpod.yaml`, `badpod-config.yaml` and `dashboard.yaml` attached, pinned to that version (`scripts/release-manifests.sh <version> <dir>` renders the same files locally)
 
-The manifests in `deploy/` name the newest release of the current major version, such as `pboutros/badpod:2`. Update them when the major version changes.
+The manifests in `deploy/` name the newest release of the current major version, such as `pboutros/badpod:3`. Update them when the major version changes.
 
 ## License
 By contributing, you agree that your contributions are licensed under the project's [Apache License 2.0](LICENSE).
