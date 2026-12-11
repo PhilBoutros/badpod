@@ -37,6 +37,11 @@ jobs:
     # No image is built or pushed while govulncheck reports a vulnerability.
     needs: govulncheck
     runs-on: ubuntu-latest
+    env:
+      # Empty for pull requests from forks and from Dependabot, which get no
+      # repository secrets: those skip the Docker Hub login and the Scout scan
+      # (which needs one) and only build.
+      HAS_DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,10 +64,8 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Pull requests from forks get no secrets, so they skip logging in and
-      # the Scout scan (which needs a Docker Hub login) and only build.
       - name: Log in to Docker Hub
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: env.HAS_DOCKERHUB_LOGIN == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -100,7 +103,7 @@ jobs:
 
       # Fail the job, and skip the push, if the image has any critical CVEs.
       - name: Scan image with Docker Scout
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: env.HAS_DOCKERHUB_LOGIN == 'true'
         uses: docker/scout-action@4bbf17a9da65a7b5497361bb407e88cc9548f69c # v1.28.0
         with:
           command: cves

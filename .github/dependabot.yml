@@ -45,6 +45,11 @@ updates:
       - /build/dashboard
     schedule:
       interval: weekly
+    ignore:
+      # Only even-numbered Node versions become LTS, and Dependabot can't tell
+      # them apart, so move Node to the next LTS major by hand.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
       include: scope
