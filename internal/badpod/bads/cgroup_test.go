@@ -74,3 +74,32 @@ func TestNoCgroupDisablesCPUAndMemoryBads(t *testing.T) {
 		t.Fatalf("highMemory Verify = %v", err)
 	}
 }
+
+func TestCgroupLimits(t *testing.T) {
+	cases := []struct {
+		name           string
+		files          map[string]string
+		memory, cpu    bool
+		memErr, cpuErr bool
+	}{
+		{name: "v2 limited", files: map[string]string{"memory.max": "67108864\n", "cpu.max": "100000 100000\n"}, memory: true, cpu: true},
+		{name: "v2 unlimited", files: map[string]string{"memory.max": "max\n", "cpu.max": "max 100000\n"}},
+		{name: "v1 limited", files: map[string]string{"memory/memory.limit_in_bytes": "67108864\n", "cpu/cpu.cfs_quota_us": "100000\n"}, memory: true, cpu: true},
+		{name: "v1 unlimited", files: map[string]string{"memory/memory.limit_in_bytes": "9223372036854771712\n", "cpu/cpu.cfs_quota_us": "-1\n"}},
+		{name: "v1 cpu,cpuacct", files: map[string]string{"memory/memory.limit_in_bytes": "67108864\n", "cpu,cpuacct/cpu.cfs_quota_us": "50000\n"}, memory: true, cpu: true},
+		{name: "unreadable", files: map[string]string{}, memErr: true, cpuErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeCgroup(t, tc.files)
+			mem, err := cgroupHasMemoryLimit()
+			if (err != nil) != tc.memErr || (err == nil && mem != tc.memory) {
+				t.Errorf("memory limit = %v, %v; want %v (error %v)", mem, err, tc.memory, tc.memErr)
+			}
+			cpu, err := cgroupHasCPULimit()
+			if (err != nil) != tc.cpuErr || (err == nil && cpu != tc.cpu) {
+				t.Errorf("CPU limit = %v, %v; want %v (error %v)", cpu, err, tc.cpu, tc.cpuErr)
+			}
+		})
+	}
+}

@@ -30,6 +30,11 @@ type resourceTarget struct {
 	requestEnv string // environment variable holding the Pod's request
 	limitEnv   string // environment variable holding the Pod's limit
 
+	// hasLimit reports whether the container has a limit for this resource.
+	// Without one, the limit environment variable holds the node's
+	// allocatable amount instead, so a percent of it is refused.
+	hasLimit func() (bool, error)
+
 	// value turns a parsed amount into the target's unit (millicores or
 	// bytes). The request and limit environment variables are in that unit too.
 	value    func(resource.Quantity) int64
@@ -50,6 +55,7 @@ var cpuTarget = resourceTarget{
 	rangeEx:    `"500m-1500m"`,
 	requestEnv: BADPOD_CPU_REQUEST,
 	limitEnv:   BADPOD_CPU_LIMIT,
+	hasLimit:   cgroupHasCPULimit,
 	value:      func(q resource.Quantity) int64 { return q.MilliValue() },
 	min:        1,
 	max:        10_000,
@@ -67,6 +73,7 @@ var memoryTarget = resourceTarget{
 	rangeEx:    `"40Mi-200Mi"`,
 	requestEnv: BADPOD_MEMORY_REQUEST,
 	limitEnv:   BADPOD_MEMORY_LIMIT,
+	hasLimit:   cgroupHasMemoryLimit,
 	value:      func(q resource.Quantity) int64 { return q.Value() },
 	min:        1 << 20,  // 1Mi
 	max:        10 << 30, // 10Gi
@@ -155,6 +162,21 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 		}
 		if err != nil {
 			return none, fmt.Errorf("%q needs the Pod's %s %s, but the %s environment variable couldn't be read: %v", key, rt.what, which, envName, err)
+		}
+		// With neither a request nor a limit, the request is 0. (A limit
+		// alone makes Kubernetes default the request to it.)
+		if which == "request" && base == 0 {
+			return none, fmt.Errorf("%q needs the Pod's %s request, and the Pod has none: set resources.requests.%s on the container, or use %q instead",
+				key, rt.what, rt.amountKey, rt.amountKey)
+		}
+		// Without a limit the variable holds the node's allocatable amount,
+		// which the Downward API can't tell from a real limit; the cgroup can.
+		// If it can't be read, go on with the variable.
+		if which == "limit" && rt.hasLimit != nil {
+			if limited, err := rt.hasLimit(); err == nil && !limited {
+				return none, fmt.Errorf("%q needs the Pod's %s limit, and the Pod has none (Kubernetes passes the node's allocatable %s instead): set resources.limits.%s on the container, or use %q or %q instead",
+					key, rt.what, rt.what, rt.amountKey, rt.amountKey, rt.requestKey)
+			}
 		}
 		target = ranges.Of(int64(base) * pct / 100)
 		source = fmt.Sprintf("%q: %d", key, pct)

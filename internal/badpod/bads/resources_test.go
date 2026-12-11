@@ -41,7 +41,15 @@ type targetCase struct {
 	wantErr string
 }
 
+// runTargetCases runs cases against a container that has limits, so they
+// don't depend on the cgroup of the machine running them.
 func runTargetCases(t *testing.T, rt resourceTarget, env func(string) (int, error), cases []targetCase) {
+	t.Helper()
+	rt.hasLimit = func() (bool, error) { return true, nil }
+	runTargetCasesAs(t, rt, env, cases)
+}
+
+func runTargetCasesAs(t *testing.T, rt resourceTarget, env func(string) (int, error), cases []targetCase) {
 	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,6 +147,26 @@ func TestCpuTarget(t *testing.T) {
 			wantErr: `"percentCpuLimit" needs the Pod's CPU limit in the BADPOD_CPU_LIMIT environment variable, which isn't set`},
 		{name: "absolute needs no env", config: cfg{"cpu": "250m"}, want: 250},
 	})
+
+	// A container with neither a request nor a limit: the Downward API
+	// passes a 0 request and the node's allocatable CPU as the limit.
+	noResources := fakeEnv(map[string]int{BADPOD_CPU_REQUEST: 0, BADPOD_CPU_LIMIT: 10_000})
+	unlimited := cpuTarget
+	unlimited.hasLimit = func() (bool, error) { return false, nil }
+	runTargetCasesAs(t, unlimited, noResources, []targetCase{
+		{name: "no request", config: cfg{"percentCpuRequest": 50.0},
+			wantErr: `"percentCpuRequest" needs the Pod's CPU request, and the Pod has none: set resources.requests.cpu on the container, or use "cpu" instead`},
+		{name: "no limit", config: cfg{"percentCpuLimit": 50.0},
+			wantErr: `"percentCpuLimit" needs the Pod's CPU limit, and the Pod has none (Kubernetes passes the node's allocatable CPU instead): set resources.limits.cpu on the container, or use "cpu" or "percentCpuRequest" instead`},
+		{name: "absolute still works", config: cfg{"cpu": "250m"}, want: 250},
+	})
+
+	// When the cgroup can't be read, the limit variable is used as before.
+	unknown := cpuTarget
+	unknown.hasLimit = func() (bool, error) { return false, errors.New("no cgroup") }
+	runTargetCasesAs(t, unknown, podEnv, []targetCase{
+		{name: "cgroup unreadable", config: cfg{"percentCpuLimit": 40.0}, want: 400},
+	})
 }
 
 func TestMemoryTarget(t *testing.T) {
@@ -176,6 +204,18 @@ func TestMemoryTarget(t *testing.T) {
 	runTargetCases(t, memoryTarget, fakeEnv(map[string]int{}), []targetCase{
 		{name: "limit not set", config: cfg{"percentMemoryLimit": 80.0},
 			wantErr: `"percentMemoryLimit" needs the Pod's memory limit in the BADPOD_MEMORY_LIMIT environment variable, which isn't set`},
+	})
+
+	// Neither a request nor a limit; 20974882816 is Minikube's allocatable
+	// memory, which the Downward API passes as the limit.
+	noResources := fakeEnv(map[string]int{BADPOD_MEMORY_REQUEST: 0, BADPOD_MEMORY_LIMIT: 20974882816})
+	unlimited := memoryTarget
+	unlimited.hasLimit = func() (bool, error) { return false, nil }
+	runTargetCasesAs(t, unlimited, noResources, []targetCase{
+		{name: "no request", config: cfg{"percentMemoryRequest": 50.0},
+			wantErr: `"percentMemoryRequest" needs the Pod's memory request, and the Pod has none: set resources.requests.memory on the container, or use "memory" instead`},
+		{name: "no limit", config: cfg{"percentMemoryLimit": 50.0},
+			wantErr: `"percentMemoryLimit" needs the Pod's memory limit, and the Pod has none (Kubernetes passes the node's allocatable memory instead): set resources.limits.memory on the container, or use "memory" or "percentMemoryRequest" instead`},
 	})
 }
 

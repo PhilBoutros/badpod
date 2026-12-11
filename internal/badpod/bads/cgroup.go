@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// The container's own CPU and memory usage, read from its cgroup. Nodes use
+// The container's own CPU and memory usage, and whether it has limits, read
+// from its cgroup. Nodes use
 // either cgroup v2 (one unified hierarchy, e.g. Minikube and current
 // distributions) or the older cgroup v1 (one directory per controller); both
 // are tried, v2 first.
@@ -66,6 +67,43 @@ func readCPUStatUsage(path string) (int, error) {
 		return 0, err
 	}
 	return 0, errors.New("no usage_usec line")
+}
+
+// cgroupHasMemoryLimit reports whether the container has a memory limit. It
+// matters because, without one, the Downward API passes the node's
+// allocatable memory as BADPOD_MEMORY_LIMIT.
+func cgroupHasMemoryLimit() (bool, error) {
+	data, err2 := os.ReadFile(filepath.Join(cgroupRoot, "memory.max"))
+	if err2 == nil {
+		return strings.TrimSpace(string(data)) != "max", nil
+	}
+	// v1 has no "max": an unlimited cgroup holds the largest page-aligned
+	// int64, 9223372036854771712, so anything from 2^62 up means none.
+	v1, err1 := getFileInt(filepath.Join(cgroupRoot, "memory", "memory.limit_in_bytes"))
+	if err1 == nil {
+		return v1 < 1<<62, nil
+	}
+	return false, cgroupError("memory limit", err2, err1)
+}
+
+// cgroupHasCPULimit reports whether the container has a CPU limit. Without
+// one, the Downward API passes the node's allocatable CPU as BADPOD_CPU_LIMIT.
+func cgroupHasCPULimit() (bool, error) {
+	// v2's cpu.max is "<quota> <period>", with "max" for no quota.
+	data, err2 := os.ReadFile(filepath.Join(cgroupRoot, "cpu.max"))
+	if err2 == nil {
+		quota, _, _ := strings.Cut(strings.TrimSpace(string(data)), " ")
+		return quota != "max", nil
+	}
+	// v1's quota is -1 for none.
+	quota, err1 := getFileInt(filepath.Join(cgroupRoot, "cpu", "cpu.cfs_quota_us"))
+	if err1 != nil {
+		quota, err1 = getFileInt(filepath.Join(cgroupRoot, "cpu,cpuacct", "cpu.cfs_quota_us"))
+	}
+	if err1 == nil {
+		return quota != -1, nil
+	}
+	return false, cgroupError("CPU limit", err2, err1)
 }
 
 func cgroupError(what string, v2, v1 error) error {

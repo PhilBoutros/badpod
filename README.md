@@ -366,7 +366,7 @@ This Bad consumes a fixed amount of memory
 **Notes:**   
 1. The target must be between 1Mi and 10Gi, otherwise this bad is disabled and shown as Misconfigured.  
 2. As in Kubernetes, a plain number is **bytes**: `"memory": 40` is 40 bytes, not 40 megabytes. Watch out for a lower-case `m`, too: `"40m"` means 0.04 bytes; megabytes are `"40M"` or `"40Mi"`. Both mistakes fall below the 1Mi minimum, so the bad is disabled with a message saying so.  
-3. The percent settings need the Pod's memory request and limit passed to the Pod using the `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml).  
+3. The percent settings need the Pod's memory request and limit passed to the Pod using the `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). The container must have that request or limit set, or the bad is disabled and shown as Misconfigured. (Without a limit, Kubernetes passes the node's whole allocatable memory instead, which BadPod won't use as a limit.)  
 4. Before version 2 this bad used a `memoryUnits` setting. It's no longer accepted: a config that still has it is disabled and shown as Misconfigured.
 
 **Example**  
@@ -397,7 +397,7 @@ This Bad consumes a fixed amount of CPU
 **Notes**  
 1. The target must be between 1m and 10 CPUs, otherwise this bad is disabled and shown as Misconfigured.  
 2. As in Kubernetes, a plain number is whole CPUs: `"cpu": 2` means 2 CPUs.  
-3. The percent settings need the Pod's CPU request and limit passed to the Pod using the `BADPOD_CPU_REQUEST` and `BADPOD_CPU_LIMIT` environment variables (in millicores, with `divisor: 1m`). An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml).  
+3. The percent settings need the Pod's CPU request and limit passed to the Pod using the `BADPOD_CPU_REQUEST` and `BADPOD_CPU_LIMIT` environment variables (in millicores, with `divisor: 1m`). An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). The container must have that request or limit set, or the bad is disabled and shown as Misconfigured. (Without a limit, Kubernetes passes the node's whole allocatable CPU instead, which BadPod won't use as a limit.)  
 4. Before version 2 this bad used a `cpuUnits` setting. It's no longer accepted: a config that still has it is disabled and shown as Misconfigured.
 
 **Example:**   
