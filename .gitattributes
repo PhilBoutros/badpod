@@ -1,0 +1,6 @@
+# Text files are stored and checked out with LF line endings on every
+# platform, so gofmt and diffs stay clean whatever editor or OS is used.
+* text=auto eol=lf
+
+# Binary design source
+*.ai binary

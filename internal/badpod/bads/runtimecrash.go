@@ -19,7 +19,6 @@ func init() {
 	addBad(&rc)
 }
 
-
 func (rc *runtimeCrash) Go() {
 	rc.OneShotBad.Go(rc)
 }

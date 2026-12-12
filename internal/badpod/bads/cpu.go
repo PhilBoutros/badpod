@@ -10,8 +10,8 @@ import (
 
 type highCpu struct {
 	base.TimedBad
-	stopCh           chan int
-	target           ranges.Range[int64] // millicores; picked from for each spell
+	stopCh chan int
+	target ranges.Range[int64] // millicores; picked from for each spell
 }
 
 type loadParams struct {
