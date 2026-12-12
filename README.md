@@ -287,16 +287,43 @@ This Bad causes an ungraceful crash at container startup
 **JSON key:** `startupCrash`  
 **Type:** Startup (one-shot)  
 **Parameters:** chance, config  
-**Extra Config:**  
-`exitCode` the exit code, a whole number from 0 to 255, or a [range](#ranges) like `"1-5"`. Default 1.  
+**Extra Config:**
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `exitCode` | whole number or [range](#ranges), 0 to 255 | `1` | The exit code. For example `22` or `"1-5"`. |
+
+**Example:**  
+When the container starts, there's a 25% chance it crashes, with an exit code picked from 1 to 5.
+
+    "startupCrash": {
+        "chance": 25,
+        "config": {
+            "exitCode": "1-5"
+        }
+    }
 
 ### Crash at runtime
 This Bad causes an ungraceful crash during normal container operation  
 **JSON key:** `runtimeCrash`  
 **Type:** One-Shot  
 **Parameters:** chance, interval, chanceLimit, badLimit, config  
-**Extra Config:**  
-`exitCode` the exit code, a whole number from 0 to 255, or a [range](#ranges) like `"1-5"`, picked for each crash. Default 1.  
+**Extra Config:**
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `exitCode` | whole number or [range](#ranges), 0 to 255 | `1` | The exit code. For example `22`, or `"1-5"` picked for each crash. |
+
+**Example:**  
+Every 10 minutes there's a 5% chance BadPod crashes with exit code 3.
+
+    "runtimeCrash": {
+        "chance": 5,
+        "interval": "10m",
+        "config": {
+            "exitCode": 3
+        }
+    }
 
 ### Delay readiness
 This Bad causes the readiness endpoint to return 404 for a period after container startup  
@@ -307,6 +334,14 @@ This Bad causes the readiness endpoint to return 404 for a period after containe
 `duration` indicates the amount of time before readiness endpoint begins to return 200.  
 The readiness endpoint is `/probe/ready`
 
+**Example:**  
+When the container starts, there's a 50% chance the readiness endpoint returns 404 for between 30 seconds and 2 minutes, so the Pod takes that long to receive traffic.
+
+    "delayReady": {
+        "chance": 50,
+        "duration": "30s-2m"
+    }
+
 ### Become not ready
 This Bad causes the readiness endpoint to return 404  
 **JSON key:** `notReady`  
@@ -314,6 +349,15 @@ This Bad causes the readiness endpoint to return 404
 **Parameters:** chance, interval, duration, chanceLimit, badLimit  
 **Notes:**  
 The readiness endpoint is `/probe/ready`
+
+**Example:**  
+Every 2 minutes there's a 10% chance the readiness endpoint returns 404 for 30 seconds, which takes the Pod out of its Service until it's ready again.
+
+    "notReady": {
+        "chance": 10,
+        "interval": "2m",
+        "duration": "30s"
+    }
 
 ### Delay liveness
 This Bad causes the liveness endpoint to return 404 for a period after container startup  
@@ -324,6 +368,14 @@ This Bad causes the liveness endpoint to return 404 for a period after container
 `duration` indicates the amount of time before liveness endpoint begins to return 200.  
 The liveness endpoint is `/probe/live`
 
+**Example:**  
+When the container starts, there's a 20% chance the liveness endpoint returns 404 for 2 minutes. With the liveness probe in [badpod.yaml](deploy/badpod/badpod.yaml), which allows about 30 seconds of failures, Kubernetes restarts the container.
+
+    "delayLive": {
+        "chance": 20,
+        "duration": "2m"
+    }
+
 ### Become not live
 This Bad causes the liveness endpoint to return 404  
 **JSON key:** `notLive`  
@@ -332,36 +384,60 @@ This Bad causes the liveness endpoint to return 404
 **Notes:**  
 The liveness endpoint is `/probe/live`
 
+**Example:**  
+Every 5 minutes there's a 10% chance the liveness endpoint returns 404 for 1 minute, long enough for Kubernetes to restart the container with the liveness probe in [badpod.yaml](deploy/badpod/badpod.yaml).
+
+    "notLive": {
+        "chance": 10,
+        "interval": "5m",
+        "duration": "1m"
+    }
+
 ### Log error
 This Bad causes a JSON formatted error to be logged to the console  
 **JSON key:** `logError`  
 **Type:** One-Shot  
 **Parameters:** chance, interval, chanceLimit, badLimit, config  
-**Extra Config:**  
-`message`  
-&nbsp;a string to return as the message value of the JSON log  
+**Extra Config:**
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `message` | string | `"This is BadPod's default error message"` | The `message` value of the logged JSON line |
+
 **Notes:**  
 This line is BadPod's output rather than a report, so it doesn't follow the [standard log line](#logs): it is `{"level":"error","errorCount":1,"time":"…","message":"<message>"}`.
+
+**Example:**  
+Every 30 seconds there's a 20% chance BadPod logs an error with the message "Payment service timed out", at most 10 times.
+
+    "logError": {
+        "chance": 20,
+        "interval": "30s",
+        "badLimit": 10,
+        "config": {
+            "message": "Payment service timed out"
+        }
+    }
 
 ### Consume memory
 This Bad consumes a fixed amount of memory  
 **JSON key:** `highMemory`  
 **Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
-**Extra Config:** exactly one of these **required**  
-`memory`  
-&nbsp;the target memory in [Kubernetes memory notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory), the same as a Pod's `resources`. For example `"40Mi"` (40 mebibytes), `"64M"` (64 megabytes) or `"1.5Gi"`. Or a [range](#ranges) like `"40Mi-200Mi"`, picked for each spell; both ends must be from 1Mi to 10Gi.  
-`percentMemoryRequest`  
-&nbsp;a whole-number percent of the Pod's memory request. For example `120` means 120% of the request.  
-`percentMemoryLimit`  
-&nbsp;a whole-number percent of the Pod's memory limit. For example `80` means 80% of the limit.
+**Extra Config:** set exactly one of these.
 
-**Notes:**   
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `memory` | Kubernetes memory [quantity](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory) or [range](#ranges), 1Mi to 10Gi | | The memory to consume, written as in a Pod's `resources`. For example `"40Mi"` (40 mebibytes), `"64M"` (64 megabytes), `"1.5Gi"`, or `"40Mi-200Mi"` picked for each spell. |
+| `percentMemoryRequest` | whole number, 1 or more | | A percent of the Pod's memory request. For example `120` means 120% of the request. |
+| `percentMemoryLimit` | whole number, 1 or more | | A percent of the Pod's memory limit. For example `80` means 80% of the limit. |
+
+**Notes:**  
 1. The target must be between 1Mi and 10Gi, otherwise this bad is disabled and shown as Misconfigured.  
 2. As in Kubernetes, a plain number is **bytes**: `"memory": 40` is 40 bytes, not 40 megabytes. Watch out for a lower-case `m`, too: `"40m"` means 0.04 bytes; megabytes are `"40M"` or `"40Mi"`. Both mistakes fall below the 1Mi minimum, so the bad is disabled with a message saying so.  
 3. The percent settings need the Pod's memory request and limit passed to the Pod using the `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). The container must have that request or limit set, or the bad is disabled and shown as Misconfigured. (Without a limit, Kubernetes passes the node's whole allocatable memory instead, which BadPod won't use as a limit.)  
 
-**Example**  
+**Example:**  
 Once every hour there's a 50% chance BadPod allocates 80% of the memory limit for 10 minutes. 
 
     "highMemory": {
@@ -378,20 +454,20 @@ This Bad consumes a fixed amount of CPU
 **JSON key:** `highCpu`  
 **Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
-**Extra Config:** exactly one of these **required**  
-`cpu`  
-&nbsp;the target CPU in [Kubernetes CPU notation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu), the same as a Pod's `resources`. For example `"250m"` (a quarter of a CPU), `"1.5"` or `2`. Or a [range](#ranges) like `"250m-1"`, picked for each spell; both ends must be from 1m to 10 CPUs.  
-`percentCpuRequest`  
-&nbsp;a whole-number percent of the Pod's CPU request. For example `120` means 120% of the request.  
-`percentCpuLimit`  
-&nbsp;a whole-number percent of the Pod's CPU limit. For example `30` means 30% of the limit.
+**Extra Config:** set exactly one of these.
 
-**Notes**  
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `cpu` | Kubernetes CPU [quantity](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu) or [range](#ranges), 1m to 10 CPUs | | The CPU to consume, written as in a Pod's `resources`. For example `"250m"` (a quarter of a CPU), `"1.5"`, `2`, or `"250m-1"` picked for each spell. |
+| `percentCpuRequest` | whole number, 1 or more | | A percent of the Pod's CPU request. For example `120` means 120% of the request. |
+| `percentCpuLimit` | whole number, 1 or more | | A percent of the Pod's CPU limit. For example `30` means 30% of the limit. |
+
+**Notes:**  
 1. The target must be between 1m and 10 CPUs, otherwise this bad is disabled and shown as Misconfigured.  
 2. As in Kubernetes, a plain number is whole CPUs: `"cpu": 2` means 2 CPUs.  
 3. The percent settings need the Pod's CPU request and limit passed to the Pod using the `BADPOD_CPU_REQUEST` and `BADPOD_CPU_LIMIT` environment variables (in millicores, with `divisor: 1m`). An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). The container must have that request or limit set, or the bad is disabled and shown as Misconfigured. (Without a limit, Kubernetes passes the node's whole allocatable CPU instead, which BadPod won't use as a limit.)  
 
-**Example:**   
+**Example:**  
 Once, 2 hours after startup, BadPod will consume 1.25 CPUs for 24 hours. 
 
     "highCpu": {
@@ -409,28 +485,23 @@ This Bad sends a generated gauge to an OpenTelemetry collector over OTLP, the wa
 **JSON key:** `emitTelemetry`  
 **Type:** Timed  
 **Parameters:** chance, interval, duration, chanceLimit, badLimit, config  
-**Extra Config:**  
-`endpoint` **required**  
-&nbsp;the collector's URL, starting with `http://` or `https://`. For HTTP, `/v1/metrics` is added to its path, as with `OTEL_EXPORTER_OTLP_ENDPOINT`. For example `"http://otel-collector.observability.svc:4318"`, or port 4317 for gRPC.  
-`protocol`  
-&nbsp;`"http"` (the default) or `"grpc"`  
-`exportInterval`  
-&nbsp;how often the SDK sends what it has collected, from `"1s"` to `"10m"`. Default `"60s"`.  
-`temporality`  
-&nbsp;`"cumulative"` (the default) or `"delta"`. See the notes.  
-`name` **required**  
-&nbsp;the gauge's metric name, for example `app.queue.depth`. Starts with a letter; letters, digits, `_`, `.`, `/` and `-`, up to 255.
+**Extra Config:**
 
-The gauge's other settings sit alongside these, also in `config`:
-
-| Setting | Meaning | Default |
-|---|---|---|
-| `ratePerSecond` | `Record` calls a second while bad, 0 to 1,000. Decimals are allowed: `0.5` is one call every 2 seconds. | 10 |
-| `cardinality` | how many series while bad, 1 to 5,000 | 4 |
-| `value` | the value recorded while bad, or a [range](#ranges) like `"500-1000"` | 100 |
-| `baselineRatePerSecond` | `Record` calls a second while not bad. 0 sends nothing between spells. | 1 |
-| `baselineCardinality` | how many series while not bad, 1 to 5,000 | 4 |
-| `baselineValue` | the value recorded while not bad, or a range | 10 |
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| **Collector** | | | |
+| `endpoint` | string (URL) | **required** | The collector's URL, starting with `http://` or `https://`. For HTTP, `/v1/metrics` is added to its path, as with `OTEL_EXPORTER_OTLP_ENDPOINT`. For example `"http://otel-collector.observability.svc:4318"`, or port 4317 for gRPC. |
+| `protocol` | `"http"` or `"grpc"` | `"http"` | |
+| `exportInterval` | [duration](https://pkg.go.dev/time#ParseDuration), 1s to 10m | `"60s"` | How often the SDK sends what it has collected |
+| `temporality` | `"cumulative"` or `"delta"` | `"cumulative"` | See the notes |
+| **Gauge** | | | |
+| `name` | string | **required** | The metric name, for example `app.queue.depth`. Starts with a letter; letters, digits, `_`, `.`, `/` and `-`; up to 255 characters. |
+| `ratePerSecond` | number, 0 to 1,000 | `10` | `Record` calls a second while bad. Decimals are allowed: `0.5` is one call every 2 seconds. |
+| `cardinality` | whole number, 1 to 5,000 | `4` | How many series while bad |
+| `value` | whole number or [range](#ranges), 0 to 10^15 | `100` | The value recorded while bad, for example `1000` or `"500-1000"` |
+| `baselineRatePerSecond` | number, 0 to 1,000 | `1` | `Record` calls a second while not bad. `0` sends nothing between spells. |
+| `baselineCardinality` | whole number, 1 to 5,000 | `4` | How many series while not bad |
+| `baselineValue` | whole number or [range](#ranges), 0 to 10^15 | `10` | The value recorded while not bad |
 
 **Notes:**  
 1. **Values** are whole numbers from 0 to 10^15. Every call records `value` during a bad spell and `baselineValue` otherwise; for a range, each call picks again, so the gauge moves around inside it.  
@@ -447,7 +518,7 @@ The gauge's other settings sit alongside these, also in `config`:
 12. **The endpoint isn't restricted.** Any `http` or `https` URL is accepted, and the bad sends to it with no credentials. Whoever can edit the ConfigMap chooses where BadPod sends data, so protect the ConfigMap with RBAC.  
 13. **`OTEL_*` environment variables are ignored.** Everything comes from this config, so a variable set for some other purpose can't redirect or change what this bad sends.
 
-**Example**  
+**Example:**  
 Every minute there's a 10% chance that `app.queue.depth` jumps from 5 to 1,000 for 2 minutes, at 10 calls a second across 4 series. In between, it sends 5 once a second across the same 4 series.
 
     "emitTelemetry": {
