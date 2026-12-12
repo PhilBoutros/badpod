@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     -ldflags "-X github.com/PhilBoutros/badpod/internal/version.Version=${VERSION}" \
     -o badpod ./cmd/badpod
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
 COPY --from=go-build /app/badpod ./badpod
 
