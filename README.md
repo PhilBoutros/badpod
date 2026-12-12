@@ -11,7 +11,7 @@
 
 _BadPod_ is a container image that misbehaves on purpose in a Kubernetes Pod. A JSON config file says what goes wrong and when: crashes, failing probes, CPU and memory use, error logs and OpenTelemetry metrics. Use it to see how your cluster, tools and alerts react, without breaking a real app.
 
-*Author's note: I started BadPod a few years ago, pre-AI. It's been a fascinating exercise to take it up a again and get it to this point with Claude. Have fun!*
+*Author's note: I started BadPod a few years ago, pre-AI. It's been a fascinating exercise to take it up again and get it to this point with Claude. Have fun!*
 
 > [!WARNING]
 > BadPod is for test clusters. Its bads can use a node's CPU and memory, crash containers, fail probes and send metrics to any endpoint in its config. Don't run it next to workloads you care about, and protect its ConfigMap with RBAC: whoever can edit it controls what BadPod does.
@@ -31,10 +31,10 @@ _BadPod_ is a container image that misbehaves on purpose in a Kubernetes Pod. A 
 ## Why BadPod?
 - See how your cluster behaves when Pods crash, stop being ready or stop being live
 - See how your cluster behaves when Pods consume various amounts of CPU and memory
-- See how your cluster behaves when Pods emmit high rate and high cardinality metrics 
+- See how your cluster behaves when Pods emit high rate and high cardinality metrics
 - Test how your observability behaves under these conditions
 - Test how your autoscaling behaves under these conditions
-- Stress your cluster in general 
+- Stress your cluster in general
 
 BadPod can:
 
