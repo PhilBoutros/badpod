@@ -523,9 +523,6 @@ Yes. Some possibilities:
 - Attempt to call various Kubernetes APIs
 - Attempt to discover and call Kubernetes services in the same cluster
 
-### The settings don't allow any randomness or chaos. Could that be added?
-`chance` already gives some variation in timing, and [ranges](#ranges) let durations, amounts, exit codes and gauge values vary too.
-
 ## Contributing
 Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and try changes locally.
 
