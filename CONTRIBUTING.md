@@ -22,7 +22,7 @@ Each app follows the same pattern: `cmd/<app>`, `internal/<app>`, `build/<app>`,
 ## Building and testing
 You need Go (the version in [go.mod](go.mod)) and, for the dashboard frontend, Node 24.
 
-- Run the tests: `go test -race ./...`. Some tests depend on timing and skip themselves under `-race` or `-short`; run `go test ./...` too to include them.
+- Run the checks: `scripts/check.sh` runs gofmt, `go vet`, staticcheck (`go tool staticcheck`, pinned in `go.mod`), `go test -race ./...`, and `go test ./...` for the timing tests that skip themselves under `-race`.
 - Run BadPod locally: `go run ./cmd/badpod` from the repo root. It listens on port 8088 and reads `badpod-config.json` from the repo root if there is one, otherwise the example config in `deploy/badpod/config/`. Put your own settings in the repo-root file: it's gitignored, so they stay out of commits.
 - Run the dashboard locally: `go run ./cmd/dashboard` (port 8090, or set `DASHBOARD_PORT`). Point a local BadPod at it with `BADPOD_DASHBOARD_URL=http://localhost:8090`.
 - Work on the frontend: `npm ci`, then `npm run dev` in `web/dashboard` for hot reload against a running dashboard. `npm run check` type-checks it, and `npm run build` updates the files the Go binary embeds.
@@ -41,11 +41,11 @@ If you use VS Code, `.vscode/` has tasks for these scripts and the frontend serv
 
 ## Pull requests
 - Keep each pull request to one change, with tests for new behavior.
-- Run `gofmt`, `go vet ./...` and the tests before pushing. For frontend changes, also run `npm run check` and `npm run build` in `web/dashboard`.
+- Run `scripts/check.sh` before pushing: it runs gofmt, `go vet`, staticcheck and the tests, as CI's `test` job does. For frontend changes, also run `npm run check` and `npm run build` in `web/dashboard`.
 - Update the [README](README.md) when you change what users see: a bad's settings, the manifests or the logs.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `feat: add the Emit Telemetry bad` or `fix: race in config reload`.
 
-CI builds both images for every pull request and scans them with Docker Scout; an image with any critical vulnerability fails the build.
+CI runs the same checks as `scripts/check.sh` and govulncheck on every pull request, then builds both images and scans them with Docker Scout; an image with any critical vulnerability fails the build.
 
 ## Releases
 Releases are made by pushing a `v1.2.3` Git tag. CI then:

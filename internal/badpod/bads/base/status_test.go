@@ -124,6 +124,11 @@ func TestOneShotBadFiresAndStopsAtLimit(t *testing.T) {
 	f.ch <- oneShotUpdate{behavior: OneShotBehavior{Chance: 100, Interval: 10 * time.Millisecond, BadLimit: 3}}
 
 	s := waitFor(t, f, "done", func(s events.BadInfo, _ bool) bool { return s.State == events.StateDone })
+	// The status goes out before BeBad runs (BeBad may exit the process), so
+	// the last call can land just after "done".
+	for deadline := time.Now().Add(time.Second); f.fired.Load() < 3 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	if f.fired.Load() != 3 || s.BadCount != 3 || s.Kind != events.KindOneShot || s.LastStarted == nil {
 		t.Fatalf("fired %d times, status %+v", f.fired.Load(), s)
 	}
