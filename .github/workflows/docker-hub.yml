@@ -219,7 +219,12 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
         run: |
           TAG=${TAG#v}
-          docker run -d --name badpod -p 8088:8088 "pboutros/badpod:$TAG"
+          # BadPod won't start without a config file; an empty one enables
+          # no bads. Mounted where the manifests mount the ConfigMap.
+          mkdir smoke-config
+          echo '{"bads": {}}' > smoke-config/badpod-config.json
+          docker run -d --name badpod -p 8088:8088 \
+            -v "$PWD/smoke-config:/etc/config:ro" "pboutros/badpod:$TAG"
           docker run -d --name dashboard -p 8090:8090 "pboutros/badpod-dashboard:$TAG"
           for c in badpod dashboard; do
             echo "$c: $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$(docker inspect --format '{{.Image}}' $c)")"
