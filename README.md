@@ -73,7 +73,7 @@ kubectl apply \
   -f https://github.com/PhilBoutros/badpod/releases/latest/download/dashboard.yaml
 ```
 
-To install a particular release instead, replace `latest/download` with `download/<tag>`, for example `download/v3.0.0`.
+To install a particular release instead, replace `latest/download` with `download/<tag>`, for example `download/v3.1.0`.
 
 Both Services are `ClusterIP`, so nothing is reachable from outside the cluster. To open them from your machine, port-forward each in its own terminal:
 
@@ -103,9 +103,9 @@ To change more than the config, such as the namespace, resources or image tag, u
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/PhilBoutros/badpod/deploy/badpod?ref=v3.0.0
-  - https://github.com/PhilBoutros/badpod/deploy/badpod/config?ref=v3.0.0
-  - https://github.com/PhilBoutros/badpod/deploy/dashboard?ref=v3.0.0
+  - https://github.com/PhilBoutros/badpod/deploy/badpod?ref=v3.1.0
+  - https://github.com/PhilBoutros/badpod/deploy/badpod/config?ref=v3.1.0
+  - https://github.com/PhilBoutros/badpod/deploy/dashboard?ref=v3.1.0
 images:
   - name: pboutros/badpod
     newTag: "3.0.0"
