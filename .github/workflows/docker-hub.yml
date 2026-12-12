@@ -32,10 +32,49 @@ jobs:
         with:
           go-version-file: go.mod
 
+  # The Go checks: formatting, vet, staticcheck and the tests. scripts/check.sh
+  # runs the same commands locally.
+  test:
+    name: Check and test the Go code
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [[ -n $unformatted ]]; then
+            echo "::error::These files need gofmt -w:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      # Pinned in go.mod as a tool dependency.
+      - name: staticcheck
+        run: go tool staticcheck ./...
+
+      - name: go test -race
+        run: go test -race ./...
+
+      # Some tests depend on timing and skip themselves under -race; this run
+      # includes them.
+      - name: go test
+        run: go test ./...
+
   push_to_registry:
     name: Build and Push ${{ matrix.image }} to Docker Hub
-    # No image is built or pushed while govulncheck reports a vulnerability.
-    needs: govulncheck
+    # No image is built or pushed unless the Go checks pass and govulncheck
+    # reports no vulnerability.
+    needs: [govulncheck, test]
     runs-on: ubuntu-latest
     env:
       # Empty for pull requests from forks and from Dependabot, which get no
