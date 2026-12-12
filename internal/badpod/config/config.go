@@ -79,30 +79,24 @@ func Unmarshal(key string, target any) bool {
 	return false
 }
 
+// GetStringOrJson returns key's value as text, or as JSON (true) when it's a
+// JSON object. A missing key, an empty string or an array gives def. Viper
+// lowercases keys, so an object's keys come back lowercased.
 func GetStringOrJson(key string, def string) (string, bool) {
-
-	if !viper.IsSet(key) {
+	switch v := viper.Get(key).(type) {
+	case nil, []any:
 		return def, false
-	}
-
-	s := viper.GetString(key)
-
-	if len(s) != 0 {
-		return s, false
-	} else {
-		m := viper.GetStringMap(key)
-		if m != nil {
-			jsonString, err := json.Marshal(m)
-
-			if err != nil {
-				return "Error marshalling JSON", false
-			} else {
-				return string(jsonString), true
-			}
-		} else {
-			return "Error reading key", false
+	case map[string]any:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return def, false
 		}
+		return string(b), true
 	}
+	if s := viper.GetString(key); s != "" {
+		return s, false
+	}
+	return def, false
 }
 
 func GetString(key string, def string) (string, bool) {

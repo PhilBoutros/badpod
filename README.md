@@ -163,8 +163,8 @@ When the file comes from a ConfigMap, editing the ConfigMap updates the Timed an
 ### General Settings
 #### Root HTTP Response
 **JSON key:** `rootResponse`  
-**Type:** String or JSON  
-**Description:** An HTTP GET request to the path `/` returns this value. Use it to check that the Pod, Service and so on are working.   
+**Type:** String or JSON object  
+**Description:** An HTTP GET request to the path `/` returns this value. Use it to check that the Pod, Service and so on are working. A string is returned as text; a JSON object is returned as JSON, with its keys in lowercase (`"badPodIsRunning"` comes back as `"badpodisrunning"`). An empty string, an array or no setting at all returns `BadPod is running!`.  
 **Example:** 
 
     "general": {
