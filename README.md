@@ -526,7 +526,7 @@ Yes. Some possibilities:
 - Attempt to discover and call Kubernetes services in the same cluster
 
 ## Contributing
-Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and try changes locally.
+Bug reports and ideas are welcome as [issues](https://github.com/PhilBoutros/badpod/issues). I'm not able to review pull requests right now.
 
 ## License
 BadPod is licensed under the [Apache License 2.0](LICENSE).
