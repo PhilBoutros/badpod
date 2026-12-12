@@ -128,25 +128,29 @@ jobs:
           # pre-releases like v1.2.3-rc1.
           flavor: |
             latest=auto
-      # Build into the local Docker daemon first so Scout can scan the image
-      # before anything is pushed.
-      - name: Build Docker image
+      # The images are for linux/amd64 and linux/arm64. The Dockerfiles
+      # cross-compile, so building for arm64 needs no emulation. The local
+      # Docker image store can't hold a multi-platform image, and Scout can't
+      # scan one from an OCI archive, so each platform is built and loaded on
+      # its own and scanned before anything is pushed. A critical CVE in
+      # either fails the job and skips the push.
+      - name: Build the amd64 image for scanning
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: "{{defaultContext}}"
           file: build/${{ matrix.app }}/Dockerfile
+          platforms: linux/amd64
           load: true
           build-args: VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: scan-${{ matrix.app }}:amd64
 
-      # Fail the job, and skip the push, if the image has any critical CVEs.
-      - name: Scan image with Docker Scout
+      - name: Scan the amd64 image with Docker Scout
         if: env.HAS_DOCKERHUB_LOGIN == 'true'
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
         with:
           command: cves
-          image: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+          image: local://scan-${{ matrix.app }}:amd64
+          platform: linux/amd64
           only-severities: critical
           exit-code: true
           dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -155,14 +159,41 @@ jobs:
           # would need pull-requests: write, which the workflow doesn't grant.
           write-comment: false
 
-      # Reuses the layers built above, so this only pushes. Pull requests are
-      # built and scanned but never pushed.
-      - name: Push Docker image
+      - name: Build the arm64 image for scanning
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: "{{defaultContext}}"
+          file: build/${{ matrix.app }}/Dockerfile
+          platforms: linux/arm64
+          load: true
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          tags: scan-${{ matrix.app }}:arm64
+
+      - name: Scan the arm64 image with Docker Scout
+        if: env.HAS_DOCKERHUB_LOGIN == 'true'
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: cves
+          image: local://scan-${{ matrix.app }}:arm64
+          platform: linux/arm64
+          only-severities: critical
+          exit-code: true
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          # The results go to the job summary. Commenting on the pull request
+          # would need pull-requests: write, which the workflow doesn't grant.
+          write-comment: false
+
+      # Reuses the layers built above, so this only assembles and pushes the
+      # multi-platform image. Pull requests are built and scanned but never
+      # pushed.
+      - name: Push the multi-platform image
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: "{{defaultContext}}"
           file: build/${{ matrix.app }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           build-args: VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
@@ -171,6 +202,37 @@ jobs:
           # which Docker Scout and other tools read.
           provenance: mode=max
           sbom: true
+
+  # Run the just-pushed arm64 images on a real ARM machine and check that they
+  # start and answer, which a cross-compiled build alone doesn't prove.
+  # GitHub's free ARM runners are only for public repositories, so this skips
+  # itself while the repository is private.
+  smoke_arm64:
+    name: Smoke-test the arm64 images
+    needs: push_to_registry
+    if: github.event_name != 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Run both images and check they answer
+        env:
+          # main for pushes to main, X.Y.Z for a vX.Y.Z tag.
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
+        run: |
+          TAG=${TAG#v}
+          docker run -d --name badpod -p 8088:8088 "pboutros/badpod:$TAG"
+          docker run -d --name dashboard -p 8090:8090 "pboutros/badpod-dashboard:$TAG"
+          for c in badpod dashboard; do
+            echo "$c: $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$(docker inspect --format '{{.Image}}' $c)")"
+          done
+          ok=true
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8088/ || ok=false
+          echo
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8090/healthz || ok=false
+          echo
+          if [[ $ok != true ]]; then
+            docker logs badpod; docker logs dashboard
+            exit 1
+          fi
 
   # For a release tag, once both images are pushed, attach the manifests
   # pinned to this version to the tag's GitHub release, creating it if needed.

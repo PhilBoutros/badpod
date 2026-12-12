@@ -122,7 +122,7 @@ configMapGenerator:
 Apply it with `kubectl apply -k .`. Since your config lives in your overlay, upgrading means changing `ref` and `newTag`, and your config stays as it is. Tools such as Flux and Argo CD can apply the same overlay.
 
 ## Images and versions
-The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pboutros/badpod) and [`pboutros/badpod-dashboard`](https://hub.docker.com/r/pboutros/badpod-dashboard). Both get the same tags:
+The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pboutros/badpod) and [`pboutros/badpod-dashboard`](https://hub.docker.com/r/pboutros/badpod-dashboard). Both are built for `linux/amd64` and `linux/arm64` (Apple Silicon, AWS Graviton, Raspberry Pi 4 and later), and both get the same tags:
 
 - `1.2.3`: one release; never changes. Pin to this, or to the image digest, for repeatable deploys.
 - `1.2` and `1`: the newest release in that minor or major line.
