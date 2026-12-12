@@ -151,6 +151,9 @@ jobs:
           exit-code: true
           dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          # The results go to the job summary. Commenting on the pull request
+          # would need pull-requests: write, which the workflow doesn't grant.
+          write-comment: false
 
       # Reuses the layers built above, so this only pushes. Pull requests are
       # built and scanned but never pushed.
