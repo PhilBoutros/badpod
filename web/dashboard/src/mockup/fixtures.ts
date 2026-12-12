@@ -18,7 +18,7 @@ export const cluster: ClusterInfo = {
   clusterName: 'minikube',
   nodes: 1,
   namespace: 'badpod-ns',
-  dashboardVersion: 'v1.1.0',
+  dashboardVersion: 'v3.1.0',
 }
 
 export const pods: Pod[] = [
@@ -33,7 +33,7 @@ export const pods: Pod[] = [
     lastSeen: ago(3),
     startedAt: ago(300),
     restarts: 0,
-    version: 'v1.1.0',
+    version: 'v3.1.0',
     bads: [
       { name: 'startupCrash', displayName: 'Startup Crash', kind: 'startup', chance: 5, badCount: 0, badLimit: 0, chanceCount: 1, chanceLimit: 0, state: 'done', config: { exitCode: 22 } },
       { name: 'delayReady', displayName: 'Delay Ready', kind: 'startup', chance: 100, duration: '20s', badCount: 1, badLimit: 0, chanceCount: 1, chanceLimit: 0, state: 'done', config: {}, lastStarted: ago(300), lastStopped: ago(280) },
@@ -58,7 +58,7 @@ export const pods: Pod[] = [
     lastSeen: ago(2),
     startedAt: ago(740),
     restarts: 0,
-    version: 'v1.1.0',
+    version: 'v3.1.0',
     bads: [
       {
         name: 'highCpu',
@@ -118,7 +118,7 @@ export const pods: Pod[] = [
     lastSeen: ago(1),
     startedAt: ago(9),
     restarts: 0,
-    version: 'v1.1.0',
+    version: 'v3.1.0',
     bads: [
       // Misconfigured: one-shot bads don't take a duration.
       {
@@ -192,7 +192,7 @@ export const pods: Pod[] = [
     lastSeen: ago(6),
     startedAt: ago(16),
     restarts: 3,
-    version: 'v1.1.0',
+    version: 'v3.1.0',
     bads: [
       {
         name: 'runtimeCrash',
@@ -235,7 +235,7 @@ export const pods: Pod[] = [
     lastSeen: ago(47),
     startedAt: ago(2100),
     restarts: 1,
-    version: 'v1.0.2',
+    version: 'v3.0.0',
     bads: [
       {
         name: 'highMemory',
@@ -281,7 +281,7 @@ export const pods: Pod[] = [
     lastSeen: ago(22),
     startedAt: ago(3600),
     restarts: 0,
-    version: 'v1.1.0',
+    version: 'v3.1.0',
     bads: [
       {
         name: 'testBad',

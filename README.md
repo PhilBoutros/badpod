@@ -469,6 +469,8 @@ The dashboard (`pboutros/badpod-dashboard`) shows live what every BadPod is doin
 - the BadPod and dashboard versions
 - one panel per BadPod Pod (active, stale, crashed or terminated), with a card for every enabled bad: its state (bad now, waiting or done), chance, interval, duration, config, counters and when it last fired
 
+![The BadPod dashboard: one Pod's panel, with a card for each bad](assets/dashboard.png)
+
 [dashboard.yaml](deploy/dashboard/dashboard.yaml) deploys it with a ClusterIP Service on port 8090; see the [Quick start](#quick-start) to open it. Its event endpoint has no authentication, so keep it inside the cluster. BadPods send it events over HTTP when `BADPOD_DASHBOARD_URL` is set, as [badpod.yaml](deploy/badpod/badpod.yaml) does; without it they send nothing. Every heartbeat (every 10s, or every second while counters change) carries the status of all enabled bads, so a dashboard that starts late catches up within seconds.
 
 Its settings are environment variables:
