@@ -20,11 +20,15 @@ type loadParams struct {
 	stop  bool
 }
 
-const BADPOD_CPU_REQUEST = "BADPOD_CPU_REQUEST"
-const BADPOD_CPU_LIMIT = "BADPOD_CPU_LIMIT"
+const EnvCPURequest = "BADPOD_CPU_REQUEST"
+const EnvCPULimit = "BADPOD_CPU_LIMIT"
 
-const TOTAL = 100 * time.Millisecond
-const STEP = 1 * time.Millisecond
+// Each load goroutine runs for part of every loadCycle and sleeps for the
+// rest, shifting the split by loadStep to track the target.
+const (
+	loadCycle = 100 * time.Millisecond
+	loadStep  = 1 * time.Millisecond
+)
 
 func init() {
 	hc := highCpu{
@@ -97,8 +101,8 @@ func monitorCpu(target int, hc *highCpu) {
 	// and turn that into run & sleep durations
 
 	perGoRoutineTarget := target / goRoutineCount
-	run := TOTAL * time.Duration(perGoRoutineTarget) / 1000
-	sleep := TOTAL - run
+	run := loadCycle * time.Duration(perGoRoutineTarget) / 1000
+	sleep := loadCycle - run
 
 	hc.Log(events.LevelInfo, "starting CPU load", map[string]any{"target": formatMillicores(int64(target)),
 		"goroutines": goRoutineCount, "run": run.String(), "sleep": sleep.String()})
@@ -142,11 +146,11 @@ func monitorCpu(target int, hc *highCpu) {
 				if absDeltaCpu > target/100 {
 					direction := dir(deltaCpu)
 					if direction == 1 {
-						run = min(run+STEP, TOTAL)
-						sleep = max(sleep-STEP, 0)
+						run = min(run+loadStep, loadCycle)
+						sleep = max(sleep-loadStep, 0)
 					} else {
-						run = max(run-STEP, 0)
-						sleep = min(sleep+STEP, TOTAL)
+						run = max(run-loadStep, 0)
+						sleep = min(sleep+loadStep, loadCycle)
 					}
 
 					hc.Log(events.LevelDebug, "adjusting CPU load", map[string]any{

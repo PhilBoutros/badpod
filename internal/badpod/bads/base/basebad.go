@@ -61,7 +61,7 @@ type BaseBad struct {
 	// Chance and Config come from the bad's settings. A misconfigured bad
 	// has Chance 0.
 	Chance int
-	Config map[string]interface{}
+	Config map[string]any
 
 	// configError is why the latest settings were rejected, or "".
 	configError string

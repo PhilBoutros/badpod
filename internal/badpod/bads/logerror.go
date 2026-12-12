@@ -33,7 +33,7 @@ func (le *logError) BeBad() {
 }
 
 // getConfigString reads a string setting from a bad's config, or def.
-func getConfigString(config map[string]interface{}, key string, def string) string {
+func getConfigString(config map[string]any, key string, def string) string {
 	if val, ok := config[strings.ToLower(key)].(string); ok {
 		return val
 	}

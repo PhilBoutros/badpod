@@ -40,7 +40,7 @@ type resourceTarget struct {
 	min, max int64
 	format   func(int64) string
 	// hint optionally explains a likely slip for an amount that's out of range.
-	hint func(raw interface{}) string
+	hint func(raw any) string
 }
 
 var cpuTarget = resourceTarget{
@@ -51,8 +51,8 @@ var cpuTarget = resourceTarget{
 	limitKey:   "percentCpuLimit",
 	example:    `"500m" or "1.5"`,
 	rangeEx:    `"500m-1500m"`,
-	requestEnv: BADPOD_CPU_REQUEST,
-	limitEnv:   BADPOD_CPU_LIMIT,
+	requestEnv: EnvCPURequest,
+	limitEnv:   EnvCPULimit,
 	hasLimit:   cgroupHasCPULimit,
 	value:      func(q resource.Quantity) int64 { return q.MilliValue() },
 	min:        1,
@@ -68,14 +68,14 @@ var memoryTarget = resourceTarget{
 	limitKey:   "percentMemoryLimit",
 	example:    `"40Mi" or "1Gi"`,
 	rangeEx:    `"40Mi-200Mi"`,
-	requestEnv: BADPOD_MEMORY_REQUEST,
-	limitEnv:   BADPOD_MEMORY_LIMIT,
+	requestEnv: EnvMemoryRequest,
+	limitEnv:   EnvMemoryLimit,
 	hasLimit:   cgroupHasMemoryLimit,
 	value:      func(q resource.Quantity) int64 { return q.Value() },
 	min:        1 << 20,  // 1Mi
 	max:        10 << 30, // 10Gi
 	format:     formatBytes,
-	hint: func(raw interface{}) string {
+	hint: func(raw any) string {
 		if s, ok := raw.(string); ok && strings.HasSuffix(s, "m") {
 			return ` ("m" means thousandths; megabytes are "M" or "Mi")`
 		}
@@ -86,10 +86,10 @@ var memoryTarget = resourceTarget{
 // resolve checks the config and works out the target, a range when the
 // amount is one. env reads an integer environment variable; it's only called
 // when a percent key needs it.
-func (rt resourceTarget) resolve(config map[string]interface{}, env func(string) (int, error)) (ranges.Range[int64], error) {
+func (rt resourceTarget) resolve(config map[string]any, env func(string) (int, error)) (ranges.Range[int64], error) {
 	var none ranges.Range[int64]
 	// Viper delivers keys lower-case; tests may not.
-	lower := make(map[string]interface{}, len(config))
+	lower := make(map[string]any, len(config))
 	for k, v := range config {
 		lower[strings.ToLower(k)] = v
 	}
@@ -192,7 +192,7 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 
 // wholePercent accepts a whole number of 1 or more (JSON numbers arrive as
 // float64).
-func wholePercent(raw interface{}) (int64, bool) {
+func wholePercent(raw any) (int64, bool) {
 	var f float64
 	switch v := raw.(type) {
 	case float64:
@@ -210,7 +210,7 @@ func wholePercent(raw interface{}) (int64, bool) {
 	return int64(f), true
 }
 
-func sortedKeys(m map[string]interface{}) []string {
+func sortedKeys(m map[string]any) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

@@ -8,7 +8,7 @@ import (
 
 func TestExitCodes(t *testing.T) {
 	for _, c := range []struct {
-		config map[string]interface{}
+		config map[string]any
 		want   ranges.Range[int64]
 	}{
 		{nil, ranges.Of[int64](1)},
@@ -26,7 +26,7 @@ func TestExitCodes(t *testing.T) {
 
 	const malformed = `"exitCode" must be a whole number from 0 to 255, or a range like "1-5", got `
 	for _, c := range []struct {
-		config map[string]interface{}
+		config map[string]any
 		want   string
 	}{
 		{cfg{"exitcode": 256.0}, malformed + "256"},

@@ -10,10 +10,10 @@ import (
 )
 
 func TestSnapshotListsEnabledAndMisconfiguredBads(t *testing.T) {
-	viper.Set("bads.testBad", map[string]interface{}{"chance": 50, "interval": "1h", "duration": "1s"})
-	viper.Set("bads.delayReady", map[string]interface{}{"chance": 0, "duration": "1s"})
+	viper.Set("bads.testBad", map[string]any{"chance": 50, "interval": "1h", "duration": "1s"})
+	viper.Set("bads.delayReady", map[string]any{"chance": 0, "duration": "1s"})
 	// logError is one-shot: duration isn't allowed.
-	viper.Set("bads.logError", map[string]interface{}{"chance": 10, "interval": "3s", "duration": "5s"})
+	viper.Set("bads.logError", map[string]any{"chance": 10, "interval": "3s", "duration": "5s"})
 
 	for _, name := range []string{"testBad", "delayReady", "logError"} {
 		go Bads[name].Go()

@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mitchellh/mapstructure"
+	"github.com/go-viper/mapstructure/v2"
 
+	"github.com/PhilBoutros/badpod/internal/badpod/decoding"
 	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
@@ -24,31 +25,31 @@ type TimedBehavior struct {
 	Duration    ranges.Range[time.Duration] `mapstructure:"duration"`
 	BadLimit    int                         `mapstructure:"badLimit"`
 	ChanceLimit int                         `mapstructure:"chanceLimit"`
-	Config      map[string]interface{}      `mapstructure:"config"`
+	Config      map[string]any              `mapstructure:"config"`
 }
 
 // OneShotBehavior configures a OneShotBad: BeBad once per hit, rolled every
 // Interval. There is no duration.
 type OneShotBehavior struct {
-	Chance      int                    `mapstructure:"chance"`
-	Interval    time.Duration          `mapstructure:"interval"`
-	BadLimit    int                    `mapstructure:"badLimit"`
-	ChanceLimit int                    `mapstructure:"chanceLimit"`
-	Config      map[string]interface{} `mapstructure:"config"`
+	Chance      int            `mapstructure:"chance"`
+	Interval    time.Duration  `mapstructure:"interval"`
+	BadLimit    int            `mapstructure:"badLimit"`
+	ChanceLimit int            `mapstructure:"chanceLimit"`
+	Config      map[string]any `mapstructure:"config"`
 }
 
 // StartupBehavior configures a StartupBad: rolled once, bad for Duration.
 type StartupBehavior struct {
 	Chance   int                         `mapstructure:"chance"`
 	Duration ranges.Range[time.Duration] `mapstructure:"duration"`
-	Config   map[string]interface{}      `mapstructure:"config"`
+	Config   map[string]any              `mapstructure:"config"`
 }
 
 // StartupOneShotBehavior configures a one-shot StartupBad: rolled once, with
 // no duration.
 type StartupOneShotBehavior struct {
-	Chance int                    `mapstructure:"chance"`
-	Config map[string]interface{} `mapstructure:"config"`
+	Chance int            `mapstructure:"chance"`
+	Config map[string]any `mapstructure:"config"`
 }
 
 // decode reads one bad's raw settings (as viper returns them) into target,
@@ -60,7 +61,7 @@ func decode(raw any, target any, kindLabel string, check func() []string) error 
 		// The same conversions viper uses, plus a strict check for extra keys.
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
 			durationRangeHook,
-			mapstructure.StringToTimeDurationHookFunc(),
+			decoding.DurationHook,
 			mapstructure.StringToSliceHookFunc(","),
 		),
 		WeaklyTypedInput: true,
@@ -168,30 +169,26 @@ var knownSettings = func() map[string]string {
 }()
 
 var (
-	reInvalidKeys = regexp.MustCompile(`^'.*' has invalid keys: (.+)$`)
-	reDuration    = regexp.MustCompile(`^error decoding '(\w+)': time: invalid duration "(.*)"$`)
-	reParse       = regexp.MustCompile(`^cannot parse '(\w+)' as (\w+): .*?"(.*)".*$`)
-	reType        = regexp.MustCompile(`^'(\w+)' expected (?:type '(\w+)'|a (\w+)), got (?:unconvertible type '[^']*', value: '(.*)'|'(\w+)')$`)
-	reNotMap      = regexp.MustCompile(`^'' expected a map, got '(\w+)'$`)
-	reRange       = regexp.MustCompile(`^error decoding '(\w+)': ((?:must be|starts above) .*)$`)
+	reInvalidKeys = regexp.MustCompile(`^has invalid keys: (.+)$`)
+	reRange       = regexp.MustCompile(`^(?:must be|starts above) `)
 )
 
 func explain(err error, kindLabel string) []string {
-	var msErr *mapstructure.Error
-	if !errors.As(err, &msErr) {
-		return explainOne(err.Error(), kindLabel)
-	}
 	var out []string
-	for _, e := range msErr.Errors {
-		out = append(out, explainOne(e, kindLabel)...)
+	for _, f := range decoding.Faults(err) {
+		out = append(out, explainOne(f, kindLabel)...)
 	}
 	return out
 }
 
-func explainOne(e, kindLabel string) []string {
-	if m := reInvalidKeys.FindStringSubmatch(e); m != nil {
+func explainOne(f decoding.Fault, kindLabel string) []string {
+	var parse *mapstructure.ParseError
+	var unconvertible *mapstructure.UnconvertibleTypeError
+	msg := f.Err.Error()
+	switch {
+	case reInvalidKeys.MatchString(msg):
 		var out []string
-		for _, key := range strings.Split(m[1], ", ") {
+		for _, key := range strings.Split(reInvalidKeys.FindStringSubmatch(msg)[1], ", ") {
 			if name, ok := knownSettings[strings.ToLower(key)]; ok {
 				out = append(out, fmt.Sprintf(`"%s" isn't used by %s bads`, name, kindLabel))
 			} else {
@@ -199,36 +196,33 @@ func explainOne(e, kindLabel string) []string {
 			}
 		}
 		return out
-	}
-	if m := reRange.FindStringSubmatch(e); m != nil {
-		return []string{fmt.Sprintf(`"%s" %s`, m[1], m[2])}
-	}
-	if m := reDuration.FindStringSubmatch(e); m != nil {
-		return []string{fmt.Sprintf(`"%s" must be a duration like "10s", got "%s"`, m[1], m[2])}
-	}
-	if m := reParse.FindStringSubmatch(e); m != nil {
-		return []string{fmt.Sprintf(`"%s" must be %s, got "%s"`, m[1], friendlyType(m[2]), m[3])}
-	}
-	if m := reType.FindStringSubmatch(e); m != nil {
-		want := m[2] + m[3]
-		got := m[4] + m[5]
-		return []string{fmt.Sprintf(`"%s" must be %s, got %s`, m[1], friendlyType(want), got)}
-	}
-	if reNotMap.MatchString(e) {
+	case strings.HasPrefix(msg, "expected a map"):
 		return []string{"the bad's settings must be an object, like {\"chance\": 50}"}
+	case reRange.MatchString(msg):
+		return []string{fmt.Sprintf(`"%s" %s`, f.Name, msg)}
+	case errors.As(f.Err, &parse):
+		return []string{fmt.Sprintf(`"%s" must be %s, got %s`, f.Name, friendlyType(parse.Expected.Type()), ranges.Show(parse.Value))}
+	case errors.As(f.Err, &unconvertible):
+		if f.Name == "" {
+			return []string{"the bad's settings must be an object, like {\"chance\": 50}"}
+		}
+		return []string{fmt.Sprintf(`"%s" must be %s, got %s`, f.Name, friendlyType(unconvertible.Expected.Type()), ranges.Show(unconvertible.Value))}
+	case f.Name != "":
+		return []string{fmt.Sprintf(`"%s" %s`, f.Name, msg)}
 	}
-	return []string{e}
+	return []string{msg}
 }
 
-func friendlyType(t string) string {
-	switch t {
-	case "int", "int64", "uint", "uint64":
+func friendlyType(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.Int, reflect.Int64, reflect.Uint, reflect.Uint64:
+		if t == reflect.TypeOf(time.Duration(0)) {
+			return `a duration like "10s"`
+		}
 		return "a whole number"
-	case "map":
+	case reflect.Map:
 		return "an object"
-	case "Duration":
-		return `a duration like "10s"`
 	default:
-		return "a " + t
+		return "a " + t.String()
 	}
 }

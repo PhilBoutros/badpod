@@ -27,15 +27,15 @@ func fakeEnv(vars map[string]int) func(string) (int, error) {
 }
 
 var podEnv = fakeEnv(map[string]int{
-	BADPOD_CPU_REQUEST:    500,
-	BADPOD_CPU_LIMIT:      1000,
-	BADPOD_MEMORY_REQUEST: 32 << 20,
-	BADPOD_MEMORY_LIMIT:   64 << 20,
+	EnvCPURequest:    500,
+	EnvCPULimit:      1000,
+	EnvMemoryRequest: 32 << 20,
+	EnvMemoryLimit:   64 << 20,
 })
 
 type targetCase struct {
 	name    string
-	config  map[string]interface{}
+	config  map[string]any
 	want    int64               // a single amount
 	wantR   ranges.Range[int64] // or a range
 	wantErr string
@@ -77,7 +77,7 @@ func runTargetCasesAs(t *testing.T, rt resourceTarget, env func(string) (int, er
 	}
 }
 
-type cfg = map[string]interface{}
+type cfg = map[string]any
 
 func TestCpuTarget(t *testing.T) {
 	const oneOf = `"cpu", "percentCpuRequest" or "percentCpuLimit"`
@@ -148,7 +148,7 @@ func TestCpuTarget(t *testing.T) {
 
 	// A container with neither a request nor a limit: the Downward API
 	// passes a 0 request and the node's allocatable CPU as the limit.
-	noResources := fakeEnv(map[string]int{BADPOD_CPU_REQUEST: 0, BADPOD_CPU_LIMIT: 10_000})
+	noResources := fakeEnv(map[string]int{EnvCPURequest: 0, EnvCPULimit: 10_000})
 	unlimited := cpuTarget
 	unlimited.hasLimit = func() (bool, error) { return false, nil }
 	runTargetCasesAs(t, unlimited, noResources, []targetCase{
@@ -204,7 +204,7 @@ func TestMemoryTarget(t *testing.T) {
 
 	// Neither a request nor a limit; 20974882816 is Minikube's allocatable
 	// memory, which the Downward API passes as the limit.
-	noResources := fakeEnv(map[string]int{BADPOD_MEMORY_REQUEST: 0, BADPOD_MEMORY_LIMIT: 20974882816})
+	noResources := fakeEnv(map[string]int{EnvMemoryRequest: 0, EnvMemoryLimit: 20974882816})
 	unlimited := memoryTarget
 	unlimited.hasLimit = func() (bool, error) { return false, nil }
 	runTargetCasesAs(t, unlimited, noResources, []targetCase{
@@ -219,16 +219,16 @@ func TestMemoryTarget(t *testing.T) {
 // as its message.
 func TestUnknownKeyShowsMisconfigured(t *testing.T) {
 	fakeCgroup(t, map[string]string{"cpu.stat": "usage_usec 1\n"})
-	viper.Set("bads.highCpu", map[string]interface{}{
+	viper.Set("bads.highCpu", map[string]any{
 		"chance": 50, "interval": "1h", "duration": "1s",
-		"config": map[string]interface{}{"cpu": 500, "cores": 2},
+		"config": map[string]any{"cpu": 500, "cores": 2},
 	})
 	hc := Bads["highCpu"]
 	go hc.Go()
 	hc.Configure("bads.highCpu")
 	t.Cleanup(func() {
 		// Chance 0 hides it again for the other tests.
-		viper.Set("bads.highCpu", map[string]interface{}{"chance": 0})
+		viper.Set("bads.highCpu", map[string]any{"chance": 0})
 		hc.Configure("bads.highCpu")
 		time.Sleep(50 * time.Millisecond)
 	})

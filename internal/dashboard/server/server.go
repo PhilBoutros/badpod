@@ -18,7 +18,6 @@ import (
 	"github.com/PhilBoutros/badpod/internal/dashboard/pods"
 	"github.com/PhilBoutros/badpod/internal/version"
 
-	"github.com/gorilla/mux"
 	"github.com/rs/zerolog/log"
 )
 
@@ -70,25 +69,26 @@ type Server struct {
 
 // Router returns the dashboard's HTTP routes.
 func (s *Server) Router() http.Handler {
-	r := mux.NewRouter()
+	mux := http.NewServeMux()
 
 	// Handlers here must not wrap w: the SSE stream needs http.Flusher and
 	// a per-request write deadline, both reached through the original writer.
-	api := r.PathPrefix("/api").Subrouter()
-	api.HandleFunc("/events", s.handleEvent).Methods(http.MethodPost)
-	api.HandleFunc("/stream", s.handleStream).Methods(http.MethodGet)
-	api.HandleFunc("/cluster", s.handleCluster).Methods(http.MethodGet)
-	api.HandleFunc("/pods", s.handlePods).Methods(http.MethodGet)
-	api.NotFoundHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// GET also matches HEAD.
+	mux.HandleFunc("POST /api/events", s.handleEvent)
+	mux.HandleFunc("GET /api/stream", s.handleStream)
+	mux.HandleFunc("GET /api/cluster", s.handleCluster)
+	mux.HandleFunc("GET /api/pods", s.handlePods)
+	// Unknown API paths are 404s, not the frontend's index.html.
+	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not Found", http.StatusNotFound)
 	})
 
-	r.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "ok")
-	}).Methods(http.MethodGet)
+	})
 
-	r.PathPrefix("/").Handler(s.frontend()).Methods(http.MethodGet, http.MethodHead)
-	return r
+	mux.Handle("GET /", s.frontend())
+	return mux
 }
 
 // PublishPods sends the current pod list to every browser.

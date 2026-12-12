@@ -15,8 +15,8 @@ type highMemory struct {
 	dataAllocated bool
 }
 
-const BADPOD_MEMORY_REQUEST = "BADPOD_MEMORY_REQUEST"
-const BADPOD_MEMORY_LIMIT = "BADPOD_MEMORY_LIMIT"
+const EnvMemoryRequest = "BADPOD_MEMORY_REQUEST"
+const EnvMemoryLimit = "BADPOD_MEMORY_LIMIT"
 
 func init() {
 	hm := highMemory{

@@ -15,8 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mitchellh/mapstructure"
+	"github.com/go-viper/mapstructure/v2"
 
+	"github.com/PhilBoutros/badpod/internal/badpod/decoding"
 	"github.com/PhilBoutros/badpod/internal/badpod/ranges"
 )
 
@@ -231,7 +232,7 @@ func (c Config) MetricsURL() string {
 // decode reads raw into target, refusing keys target has no field for.
 func decode(raw any, target any) error {
 	dec, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
-		DecodeHook:       mapstructure.StringToTimeDurationHookFunc(),
+		DecodeHook:       decoding.DurationHook,
 		WeaklyTypedInput: true,
 		ErrorUnused:      true,
 		Result:           target,
@@ -245,58 +246,34 @@ func decode(raw any, target any) error {
 	return nil
 }
 
-var (
-	reInvalidKeys = regexp.MustCompile(`^'.*' has invalid keys: (.+)$`)
-	reDuration    = regexp.MustCompile(`^error decoding '(\w+)': time: invalid duration "(.*)"$`)
-	reParse       = regexp.MustCompile(`^cannot parse '(\w+)' as (\w+): .*?"(.*)".*$`)
-	reNotList     = regexp.MustCompile(`^'(\w+)': source data must be an array or slice, got (\w+)$`)
-	reType        = regexp.MustCompile(`^'(\w+)' expected (?:type '([\w\[\]{} ]+)'|a (\w+)), got (?:unconvertible type '[^']*', value: '(.*)'|'(\w+)')$`)
-)
+var reInvalidKeys = regexp.MustCompile(`^has invalid keys: (.+)$`)
 
 // explain turns mapstructure's errors into plain messages naming settings as
 // they are written in the config file.
 func explain(err error) []string {
-	var msErr *mapstructure.Error
-	errs := []string{err.Error()}
-	if errors.As(err, &msErr) {
-		errs = msErr.Errors
-	}
 	var out []string
-	for _, e := range errs {
-		switch m := match(e); {
-		case m.re == reInvalidKeys:
-			keys := strings.Split(m.sub[1], ", ")
+	for _, f := range decoding.Faults(err) {
+		var parse *mapstructure.ParseError
+		var unconvertible *mapstructure.UnconvertibleTypeError
+		msg := f.Err.Error()
+		switch {
+		case reInvalidKeys.MatchString(msg):
+			keys := strings.Split(reInvalidKeys.FindStringSubmatch(msg)[1], ", ")
 			sort.Strings(keys)
 			for _, k := range keys {
 				out = append(out, fmt.Sprintf(`"%s" isn't an Emit Telemetry setting`, k))
 			}
-		case m.re == reDuration:
-			out = append(out, fmt.Sprintf(`"%s" must be a duration like "10s", got "%s"`, name(m.sub[1]), m.sub[2]))
-		case m.re == reParse:
-			out = append(out, fmt.Sprintf(`"%s" must be a number, got "%s"`, name(m.sub[1]), m.sub[3]))
-		case m.re == reNotList:
-			out = append(out, fmt.Sprintf(`"%s" must be a list`, name(m.sub[1])))
-		case m.re == reType:
-			out = append(out, fmt.Sprintf(`"%s" has the wrong type`, name(m.sub[1])))
+		case errors.As(f.Err, &parse):
+			out = append(out, fmt.Sprintf(`"%s" must be a number, got %s`, name(f.Name), ranges.Show(parse.Value)))
+		case errors.As(f.Err, &unconvertible):
+			out = append(out, fmt.Sprintf(`"%s" has the wrong type`, name(f.Name)))
+		case f.Name != "":
+			out = append(out, fmt.Sprintf(`"%s" %s`, name(f.Name), msg))
 		default:
-			out = append(out, e)
+			out = append(out, msg)
 		}
 	}
 	return out
-}
-
-type matched struct {
-	re  *regexp.Regexp
-	sub []string
-}
-
-func match(e string) matched {
-	for _, re := range []*regexp.Regexp{reInvalidKeys, reDuration, reParse, reNotList, reType} {
-		if sub := re.FindStringSubmatch(e); sub != nil {
-			return matched{re, sub}
-		}
-	}
-	return matched{}
 }
 
 func name(key string) string {

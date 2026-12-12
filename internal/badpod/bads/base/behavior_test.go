@@ -9,8 +9,8 @@ import (
 )
 
 // raw builds settings the way viper returns them: lower-case keys, JSON types.
-func raw(kv ...any) map[string]interface{} {
-	m := map[string]interface{}{}
+func raw(kv ...any) map[string]any {
+	m := map[string]any{}
 	for i := 0; i < len(kv); i += 2 {
 		m[strings.ToLower(kv[i].(string))] = kv[i+1]
 	}
@@ -20,7 +20,7 @@ func raw(kv ...any) map[string]interface{} {
 func TestDecodeValidSettings(t *testing.T) {
 	var tb TimedBehavior
 	err := decode(raw("chance", 50.0, "interval", "10s", "duration", "1m", "badLimit", 2.0, "chanceLimit", 3.0,
-		"config", map[string]interface{}{"cpu": 500.0}), &tb, "Timed", tb.check)
+		"config", map[string]any{"cpu": 500.0}), &tb, "Timed", tb.check)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestDecodeValidSettings(t *testing.T) {
 	}
 
 	var sb StartupOneShotBehavior
-	if err := decode(raw("chance", 10.0, "config", map[string]interface{}{"exitcode": 22.0}), &sb, "one-shot Startup", sb.check); err != nil {
+	if err := decode(raw("chance", 10.0, "config", map[string]any{"exitcode": 22.0}), &sb, "one-shot Startup", sb.check); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -71,7 +71,7 @@ func TestDecodeRejectsSettingsTheKindDoesntUse(t *testing.T) {
 func TestDecodeRejectsBadValues(t *testing.T) {
 	cases := []struct {
 		name string
-		in   map[string]interface{}
+		in   map[string]any
 		want string
 	}{
 		{"chance too high", raw("chance", 150.0, "interval", "1s", "duration", "1s"), `"chance" must be between 0 and 100, got 150`},

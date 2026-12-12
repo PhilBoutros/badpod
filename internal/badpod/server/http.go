@@ -10,13 +10,11 @@ import (
 	"github.com/PhilBoutros/badpod/internal/badpod/bads"
 	"github.com/PhilBoutros/badpod/internal/badpod/config"
 	"github.com/PhilBoutros/badpod/internal/badpod/events"
-
-	mux "github.com/gorilla/mux"
 )
 
-const DEFAULT_ROOT_RESPONSE = `BadPod is running!`
-const CONTENT_TYPE_TEXT = `text/plain`
-const CONTENT_TYPE_JSON = `application/json`
+const defaultRootResponse = `BadPod is running!`
+const contentTypeText = `text/plain`
+const contentTypeJSON = `application/json`
 
 // rootReply is what "/" answers. A config change stores a new one, so the
 // handlers never see a body and content type from different configs.
@@ -28,23 +26,25 @@ type rootReply struct {
 var root atomic.Pointer[rootReply]
 
 func init() {
-	root.Store(&rootReply{body: DEFAULT_ROOT_RESPONSE, contentType: CONTENT_TYPE_TEXT})
+	root.Store(&rootReply{body: defaultRootResponse, contentType: contentTypeText})
 	config.AddConfigWatcher(onConfigChange)
 }
 
 func onConfigChange() {
-	body, isJson := config.GetStringOrJson("general.rootResponse", DEFAULT_ROOT_RESPONSE)
-	reply := &rootReply{body: body, contentType: CONTENT_TYPE_TEXT}
+	body, isJson := config.GetStringOrJson("general.rootResponse", defaultRootResponse)
+	reply := &rootReply{body: body, contentType: contentTypeText}
 	if isJson {
-		reply.contentType = CONTENT_TYPE_JSON
+		reply.contentType = contentTypeJSON
 	}
 	root.Store(reply)
 }
 
-func loggingMiddleware(next http.Handler) http.Handler {
+// logged wraps a route's handler so each request to it is reported as an
+// event. Requests that match no route aren't.
+func logged(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		events.Emit(events.Event{Type: events.HTTPRequest, Fields: map[string]any{"method": r.Method, "path": r.RequestURI}})
-		next.ServeHTTP(w, r)
+		next(w, r)
 	})
 }
 
@@ -52,19 +52,19 @@ func ServerHttp() {
 
 	port := "8088"
 
-	r := mux.NewRouter()
-	r.Use(loggingMiddleware)
+	mux := http.NewServeMux()
 
 	events.Emit(events.Event{Type: events.ServerListening, Fields: map[string]any{"port": port}})
 
-	r.HandleFunc("/", handleRoot).Methods("GET")
-	r.HandleFunc("/info", handleInfo).Methods("GET")
-	r.HandleFunc("/probe/ready", handleReady).Methods("GET")
-	r.HandleFunc("/probe/live", handleLive).Methods("GET")
-	r.NotFoundHandler = http.HandlerFunc(handleNotFound)
+	// GET also matches HEAD. Any other method on these paths gets 405.
+	mux.Handle("GET /{$}", logged(handleRoot))
+	mux.Handle("GET /info", logged(handleInfo))
+	mux.Handle("GET /probe/ready", logged(handleReady))
+	mux.Handle("GET /probe/live", logged(handleLive))
+	mux.HandleFunc("GET /", handleNotFound)
 
 	srv := &http.Server{
-		Handler:      r,
+		Handler:      mux,
 		Addr:         ":" + port,
 		WriteTimeout: 60 * time.Second,
 		ReadTimeout:  60 * time.Second,

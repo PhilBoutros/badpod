@@ -30,7 +30,7 @@ type StartupBad struct {
 type startupUpdate struct {
 	chance   int
 	duration ranges.Range[time.Duration]
-	config   map[string]interface{}
+	config   map[string]any
 	err      error
 }
 

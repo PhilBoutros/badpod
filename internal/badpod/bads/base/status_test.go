@@ -83,7 +83,7 @@ func TestTimedBadGoesIdleBadDone(t *testing.T) {
 	}
 	f.ch <- timedUpdate{behavior: TimedBehavior{
 		Chance: 100, Interval: 10 * time.Millisecond, Duration: ranges.Of(50 * time.Millisecond),
-		BadLimit: 1, Config: map[string]interface{}{"exitcode": 3},
+		BadLimit: 1, Config: map[string]any{"exitcode": 3},
 	}}
 
 	s := waitFor(t, f, "bad", func(s events.BadInfo, listed bool) bool { return listed && s.State == events.StateBad })

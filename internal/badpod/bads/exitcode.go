@@ -12,7 +12,7 @@ const maxExitCode = 255 // the most a Linux process can exit with
 
 // exitCodes reads the crash bads' "exitCode": a whole number from 0 to 255,
 // or a range of them like "1-5". Without one, the bad exits with 1.
-func exitCodes(config map[string]interface{}) (ranges.Range[int64], error) {
+func exitCodes(config map[string]any) (ranges.Range[int64], error) {
 	var raw any
 	found := false
 	for k, v := range config {
