@@ -7,4 +7,4 @@ package version
 //
 // The Dockerfiles take it from the VERSION build arg, which scripts/deploy.sh
 // and CI fill from `git describe --tags --always --dirty`.
-var   Version = "dev"
+var Version = "dev"
