@@ -96,7 +96,7 @@ In the example config every bad has `"chance": 0`, which turns it off, except `t
 Apply the new release's `badpod.yaml`, and `dashboard.yaml` if you use the dashboard. Don't apply `badpod-config.yaml` again: it would replace your config with the example. Check the release notes for config changes. If a release changes a setting your config uses, update your ConfigMap first and then apply `badpod.yaml`, so the new BadPod starts with a config it accepts.
 
 ### Installing with Kustomize
-To change more than the config, such as the namespace, resources or image tag, use the Kustomize bases in this repo instead of the release files: [deploy/badpod](deploy/badpod), [deploy/badpod/config](deploy/badpod/config) and [deploy/dashboard](deploy/dashboard). An overlay that pins the version and uses your own config:
+To change more than the config, such as the namespace, resources or image tag, use the Kustomize bases in this repo instead of the release files: [deploy/badpod](deploy/badpod), [deploy/badpod/config](deploy/badpod/config) and [deploy/dashboard](deploy/dashboard). An overlay that pins the manifests to a release and uses your own config:
 
 ```yaml
 # kustomization.yaml, next to your badpod-config.json
@@ -106,11 +106,6 @@ resources:
   - https://github.com/PhilBoutros/badpod/deploy/badpod?ref=v3.1.1
   - https://github.com/PhilBoutros/badpod/deploy/badpod/config?ref=v3.1.1
   - https://github.com/PhilBoutros/badpod/deploy/dashboard?ref=v3.1.1
-images:
-  - name: pboutros/badpod
-    newTag: "3.0.0"
-  - name: pboutros/badpod-dashboard
-    newTag: "3.0.0"
 configMapGenerator:
   - name: badpod-config
     namespace: badpod-ns
@@ -119,7 +114,9 @@ configMapGenerator:
       - badpod-config.json
 ```
 
-Apply it with `kubectl apply -k .`. Since your config lives in your overlay, upgrading means changing `ref` and `newTag`, and your config stays as it is. Tools such as Flux and Argo CD can apply the same overlay.
+Apply it with `kubectl apply -k .`. Since your config lives in your overlay, upgrading means changing `ref`, and your config stays as it is. Tools such as Flux and Argo CD can apply the same overlay.
+
+The bases use the major-version image tags (`pboutros/badpod:3`), so the Pods run the newest 3.x images whatever the `ref`. To pin the exact images too, add an `images:` entry for `pboutros/badpod` and `pboutros/badpod-dashboard` whose `newTag` is the same version as `ref` without the `v`, and change both together.
 
 ## Images and versions
 The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pboutros/badpod) and [`pboutros/badpod-dashboard`](https://hub.docker.com/r/pboutros/badpod-dashboard). Both are built for `linux/amd64` and `linux/arm64` (Apple Silicon, AWS Graviton, Raspberry Pi 4 and later), and both get the same tags:
