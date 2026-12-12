@@ -10,8 +10,12 @@ metadata:
   namespace: badpod-ns
   labels:
     app: badpod-dashboard
+    app.kubernetes.io/name: badpod-dashboard
+    app.kubernetes.io/part-of: badpod
 spec:
   replicas: 1
+  # The selector can't change after the Deployment is created, so it keeps
+  # the original app label; the standard labels are on the Pods as well.
   selector:
     matchLabels:
       app: badpod-dashboard
@@ -19,6 +23,8 @@ spec:
     metadata:
       labels:
         app: badpod-dashboard
+        app.kubernetes.io/name: badpod-dashboard
+        app.kubernetes.io/part-of: badpod
     spec:
       securityContext:
         runAsNonRoot: true
@@ -66,6 +72,9 @@ kind: Service
 metadata:
   name: badpod-dashboard
   namespace: badpod-ns
+  labels:
+    app.kubernetes.io/name: badpod-dashboard
+    app.kubernetes.io/part-of: badpod
 spec:
   type: ClusterIP
   selector:

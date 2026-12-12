@@ -15,6 +15,9 @@ configMapGenerator:
     files:
       - badpod-config.json
 generatorOptions:
+  labels:
+    app.kubernetes.io/name: badpod
+    app.kubernetes.io/part-of: badpod
   # A fixed name: BadPod watches the mounted file and applies changes without
   # restarting, which a new name on every change would defeat.
   disableNameSuffixHash: true

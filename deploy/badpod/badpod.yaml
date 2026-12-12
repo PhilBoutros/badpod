@@ -9,6 +9,7 @@ metadata:
   name: badpod-ns
   labels:
     name: badpod
+    app.kubernetes.io/part-of: badpod
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -17,8 +18,12 @@ metadata:
   namespace: badpod-ns
   labels:
     app: badpod
+    app.kubernetes.io/name: badpod
+    app.kubernetes.io/part-of: badpod
 spec:
   replicas: 1
+  # The selector can't change after the Deployment is created, so it keeps
+  # the original app label; the standard labels are on the Pods as well.
   selector:
     matchLabels:
       app: badpod
@@ -26,6 +31,8 @@ spec:
     metadata:
       labels:
         app: badpod
+        app.kubernetes.io/name: badpod
+        app.kubernetes.io/part-of: badpod
     spec:
       securityContext:
         runAsNonRoot: true
@@ -57,7 +64,7 @@ spec:
         resources:
           requests:
             memory: "32Mi"
-            cpu: 0.4 
+            cpu: 0.4
           limits:
             memory: "64Mi"
             cpu: 1.0
@@ -74,24 +81,24 @@ spec:
           valueFrom:
             resourceFieldRef:
               containerName: badpod
-              resource: requests.cpu      
+              resource: requests.cpu
               divisor: 1m
         - name: BADPOD_CPU_LIMIT
           valueFrom:
             resourceFieldRef:
               containerName: badpod
-              resource: limits.cpu     
+              resource: limits.cpu
               divisor: 1m
         - name: BADPOD_MEMORY_REQUEST
           valueFrom:
             resourceFieldRef:
               containerName: badpod
-              resource: requests.memory      
+              resource: requests.memory
         - name: BADPOD_MEMORY_LIMIT
           valueFrom:
             resourceFieldRef:
               containerName: badpod
-              resource: limits.memory      
+              resource: limits.memory
       volumes:
         - name: badpod-config-volume
           configMap:
@@ -104,6 +111,9 @@ kind: Service
 metadata:
   name: badpod-service
   namespace: badpod-ns
+  labels:
+    app.kubernetes.io/name: badpod
+    app.kubernetes.io/part-of: badpod
 spec:
   type: ClusterIP
   ports:
