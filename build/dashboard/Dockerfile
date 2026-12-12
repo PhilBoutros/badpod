@@ -1,4 +1,7 @@
-FROM node:24-alpine AS web-build
+# The build stages run on the build machine's own platform and cross-compile
+# for the target (TARGETOS/TARGETARCH, set by BuildKit), so a multi-platform
+# build needs no emulation. Nothing in them may assume it runs on the target.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web-build
 
 WORKDIR /web
 
@@ -9,7 +12,7 @@ RUN npm ci
 COPY web/dashboard/ ./
 RUN npm run check && npm run build
 
-FROM golang:1.27 AS go-build
+FROM --platform=$BUILDPLATFORM golang:1.27 AS go-build
 
 WORKDIR /app
 
@@ -36,8 +39,9 @@ COPY --from=web-build /web/dist ./web/dashboard/dist
 
 # Build, stamping the version (scripts/deploy.sh and CI pass git describe)
 ARG VERSION=dev
+ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux go build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
     -ldflags "-X github.com/PhilBoutros/badpod/internal/version.Version=${VERSION}" \
     -o dashboard ./cmd/dashboard
 

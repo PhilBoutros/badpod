@@ -12,7 +12,7 @@ cmd/dashboard/              Dashboard entry point
 internal/badpod/            BadPod packages: bads, config, events, server
 internal/dashboard/         Dashboard packages: hub (SSE), pods, k8s, server
 web/dashboard/              Dashboard frontend (Svelte + Tailwind, embedded in the binary)
-build/<app>/Dockerfile      One image per app (build context is the repo root)
+build/<app>/Dockerfile      One image per app (build context is the repo root); cross-compiles for linux/amd64 and linux/arm64
 deploy/<app>/               Kubernetes manifests, as Kustomize bases
 scripts/                    Development and release helpers
 assets/                     Logos and other images
@@ -45,7 +45,7 @@ If you use VS Code, `.vscode/` has tasks for these scripts and the frontend serv
 - Update the [README](README.md) when you change what users see: a bad's settings, the manifests or the logs.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `feat: add the Emit Telemetry bad` or `fix: race in config reload`.
 
-CI runs the same checks as `scripts/check.sh` and govulncheck on every pull request, then builds both images and scans them with Docker Scout; an image with any critical vulnerability fails the build.
+CI runs the same checks as `scripts/check.sh` and govulncheck on every pull request, then builds both images for `linux/amd64` and `linux/arm64` and scans each with Docker Scout; an image with any critical vulnerability fails the build. The Dockerfiles' build stages run on the build machine's platform and cross-compile, so nothing added to them may assume it runs on the target platform.
 
 ## Releases
 Releases are made by pushing a `v1.2.3` Git tag. CI then:
