@@ -130,7 +130,7 @@ The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pbout
 - `main`: the newest build from the `main` branch, not a release.
 
 ## Configuration
-At startup BadPod reads `/etc/config/badpod-config.json`, and it won't start without it. There's no built-in default, so BadPod only does what this file says. Mount the file from a ConfigMap, as the [manifests](#quick-start) do (recommended), or build it into an image of your own.
+At startup BadPod reads `/etc/config/badpod-config.json`, and it won't start without it. There's no built-in default, so BadPod only does what this file says. Mount the file from a ConfigMap, as the [manifests](#quick-start) do.
 
 Here's an example of a valid `badpod-config.json` file:
 
