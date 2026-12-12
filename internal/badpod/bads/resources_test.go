@@ -100,8 +100,6 @@ func TestCpuTarget(t *testing.T) {
 			wantErr: "set only one of " + oneOf + `, not both "cpu" and "percentCpuLimit"`},
 		{name: "three keys", config: cfg{"cpu": "1", "percentCpuLimit": 50.0, "percentCpuRequest": 50.0},
 			wantErr: "set only one of " + oneOf + ", not all three"},
-		{name: "old units key", config: cfg{"cpu": 500.0, "cpuunits": "M"},
-			wantErr: `"cpuUnits" is no longer used: give "cpu" in Kubernetes notation, like "500m" or "1.5", or use "percentCpuRequest" or "percentCpuLimit"`},
 		{name: "unknown key", config: cfg{"cpu": "1", "foo": 1.0},
 			wantErr: `"foo" isn't a High CPU setting; use one of ` + oneOf},
 		{name: "not a quantity", config: cfg{"cpu": "500mb"},
@@ -187,8 +185,6 @@ func TestMemoryTarget(t *testing.T) {
 			wantErr: `the memory target must be between 1Mi and 10Gi, got 11Gi from "40Mi-11Gi"`},
 
 		{name: "none", config: cfg{}, wantErr: "set one of " + oneOf},
-		{name: "old units key", config: cfg{"memory": 40.0, "memoryunits": "MB"},
-			wantErr: `"memoryUnits" is no longer used: give "memory" in Kubernetes notation, like "40Mi" or "1Gi", or use "percentMemoryRequest" or "percentMemoryLimit"`},
 		{name: "MB isn't Kubernetes", config: cfg{"memory": "40MB"},
 			wantErr: `"memory" must be a Kubernetes memory amount like "40Mi" or "1Gi", or a range like "40Mi-200Mi", got "40MB"`},
 		{name: "milli slip", config: cfg{"memory": "40m"},
@@ -219,13 +215,13 @@ func TestMemoryTarget(t *testing.T) {
 	})
 }
 
-// A config left over from before (with "cpuUnits") makes High CPU
-// Misconfigured, with the hint as its message.
-func TestOldCpuUnitsShowsMisconfigured(t *testing.T) {
+// A config with an unknown key makes High CPU Misconfigured, with the error
+// as its message.
+func TestUnknownKeyShowsMisconfigured(t *testing.T) {
 	fakeCgroup(t, map[string]string{"cpu.stat": "usage_usec 1\n"})
 	viper.Set("bads.highCpu", map[string]interface{}{
 		"chance": 50, "interval": "1h", "duration": "1s",
-		"config": map[string]interface{}{"cpu": 500, "cpuUnits": "M"},
+		"config": map[string]interface{}{"cpu": 500, "cores": 2},
 	})
 	hc := Bads["highCpu"]
 	go hc.Go()
@@ -237,7 +233,7 @@ func TestOldCpuUnitsShowsMisconfigured(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	})
 
-	want := `"cpuUnits" is no longer used: give "cpu" in Kubernetes notation, like "500m" or "1.5", or use "percentCpuRequest" or "percentCpuLimit"`
+	want := `"cores" isn't a High CPU setting; use one of "cpu", "percentCpuRequest" or "percentCpuLimit"`
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		for _, b := range Snapshot() {

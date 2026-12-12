@@ -24,7 +24,6 @@ type resourceTarget struct {
 	amountKey  string // "cpu"
 	requestKey string // "percentCpuRequest"
 	limitKey   string // "percentCpuLimit"
-	unitsKey   string // "cpuUnits": the old key, which gets a hint
 	example    string // `"500m" or "1.5"`
 	rangeEx    string // `"500m-1500m"`
 	requestEnv string // environment variable holding the Pod's request
@@ -50,7 +49,6 @@ var cpuTarget = resourceTarget{
 	amountKey:  "cpu",
 	requestKey: "percentCpuRequest",
 	limitKey:   "percentCpuLimit",
-	unitsKey:   "cpuUnits",
 	example:    `"500m" or "1.5"`,
 	rangeEx:    `"500m-1500m"`,
 	requestEnv: BADPOD_CPU_REQUEST,
@@ -68,7 +66,6 @@ var memoryTarget = resourceTarget{
 	amountKey:  "memory",
 	requestKey: "percentMemoryRequest",
 	limitKey:   "percentMemoryLimit",
-	unitsKey:   "memoryUnits",
 	example:    `"40Mi" or "1Gi"`,
 	rangeEx:    `"40Mi-200Mi"`,
 	requestEnv: BADPOD_MEMORY_REQUEST,
@@ -104,9 +101,6 @@ func (rt resourceTarget) resolve(config map[string]interface{}, env func(string)
 	for _, k := range sortedKeys(lower) {
 		switch {
 		case k == strings.ToLower(rt.amountKey) || k == strings.ToLower(rt.requestKey) || k == strings.ToLower(rt.limitKey):
-		case k == strings.ToLower(rt.unitsKey):
-			problems = append(problems, fmt.Sprintf("%q is no longer used: give %q in Kubernetes notation, like %s, or use %q or %q",
-				rt.unitsKey, rt.amountKey, rt.example, rt.requestKey, rt.limitKey))
 		default:
 			problems = append(problems, fmt.Sprintf("%q isn't a %s setting; use one of %s", k, rt.badName, oneOf))
 		}

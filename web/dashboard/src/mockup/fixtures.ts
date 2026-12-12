@@ -133,7 +133,7 @@ export const pods: Pod[] = [
         state: 'misconfigured',
         configError: '"duration" isn\'t used by One-Shot bads',
       },
-      // Misconfigured: a config left over from before memoryUnits was removed.
+      // Misconfigured: a plain number is bytes, not megabytes.
       {
         name: 'highMemory',
         displayName: 'High Memory',
@@ -146,9 +146,8 @@ export const pods: Pod[] = [
         chanceCount: 0,
         chanceLimit: 0,
         state: 'misconfigured',
-        config: { memory: 40, memoryUnits: 'MB' },
-        configError:
-          '"memoryUnits" is no longer used: give "memory" in Kubernetes notation, like "40Mi" or "1Gi", or use "percentMemoryRequest" or "percentMemoryLimit"',
+        config: { memory: 40 },
+        configError: 'the memory target must be between 1Mi and 10Gi, got 40 bytes from 40',
       },
       {
         name: 'delayReady',

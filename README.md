@@ -11,6 +11,8 @@
 
 _BadPod_ is a container image that misbehaves on purpose in a Kubernetes Pod. A JSON config file says what goes wrong and when: crashes, failing probes, CPU and memory use, error logs and OpenTelemetry metrics. Use it to see how your cluster, tools and alerts react, without breaking a real app.
 
+*Author's note: I started BadPod a few years ago, pre-AI. It's been a fascinating exercise to take it up a again and get it to this point with Claude. Have fun!*
+
 > [!WARNING]
 > BadPod is for test clusters. Its bads can use a node's CPU and memory, crash containers, fail probes and send metrics to any endpoint in its config. Don't run it next to workloads you care about, and protect its ConfigMap with RBAC: whoever can edit it controls what BadPod does.
 
@@ -28,9 +30,11 @@ _BadPod_ is a container image that misbehaves on purpose in a Kubernetes Pod. A 
 
 ## Why BadPod?
 - See how your cluster behaves when Pods crash, stop being ready or stop being live
-- See how your visualization tools show and report those conditions
-- Test your autoscaling settings under different CPU and memory loads
-- Test your observability and alerting, including metrics pipelines under rising rate and cardinality
+- See how your cluster behaves when Pods consume various amounts of CPU and memory
+- See how your cluster behaves when Pods emmit high rate and high cardinality metrics 
+- Test how your observability behaves under these conditions
+- Test how your autoscaling behaves under these conditions
+- Stress your cluster in general 
 
 BadPod can:
 
@@ -124,17 +128,6 @@ The images are on Docker Hub: [`pboutros/badpod`](https://hub.docker.com/r/pbout
 - `1.2` and `1`: the newest release in that minor or major line.
 - `latest`: the newest release.
 - `main`: the newest build from the `main` branch, not a release.
-
-### Upgrading from version 2
-Version 3 adds [Emit telemetry](#emit-telemetry) and [ranges](#ranges). Three changes can affect an existing setup:
-- **Log lines:** the event a bad logs for something only it knows, such as High Memory's "allocating memory", is now `bad.log`, where it was `bad.note`. Update any log queries or alerts that match `bad.note`.
-- **`exitCode` is checked:** the crash bads' `exitCode` must now be a whole number from 0 to 255, or a range. Before, any number was used as is and anything else silently became 1; now the bad is Misconfigured.
-- **No negative values:** a `duration`, `cpu` or `memory` written with a leading `-` is refused as malformed. These could never be negative in practice, so this only changes the error message.
-
-`pboutros/badpod:2` keeps version 2's behavior.
-
-### Upgrading from version 1
-Version 2 changed how [Consume memory](#consume-memory) and [Consume CPU](#consume-cpu) are configured: amounts are now written in Kubernetes notation, and the `memoryUnits` and `cpuUnits` settings are gone. `pboutros/badpod:1` keeps the old format.
 
 ## Configuration
 At startup BadPod reads `/etc/config/badpod-config.json`, and it won't start without it. There's no built-in default, so BadPod only does what this file says. Mount the file from a ConfigMap, as the [manifests](#quick-start) do (recommended), or build it into an image of your own.
@@ -367,7 +360,6 @@ This Bad consumes a fixed amount of memory
 1. The target must be between 1Mi and 10Gi, otherwise this bad is disabled and shown as Misconfigured.  
 2. As in Kubernetes, a plain number is **bytes**: `"memory": 40` is 40 bytes, not 40 megabytes. Watch out for a lower-case `m`, too: `"40m"` means 0.04 bytes; megabytes are `"40M"` or `"40Mi"`. Both mistakes fall below the 1Mi minimum, so the bad is disabled with a message saying so.  
 3. The percent settings need the Pod's memory request and limit passed to the Pod using the `BADPOD_MEMORY_REQUEST` and `BADPOD_MEMORY_LIMIT` environment variables. An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). The container must have that request or limit set, or the bad is disabled and shown as Misconfigured. (Without a limit, Kubernetes passes the node's whole allocatable memory instead, which BadPod won't use as a limit.)  
-4. Before version 2 this bad used a `memoryUnits` setting. It's no longer accepted: a config that still has it is disabled and shown as Misconfigured.
 
 **Example**  
 Once every hour there's a 50% chance BadPod allocates 80% of the memory limit for 10 minutes. 
@@ -398,7 +390,6 @@ This Bad consumes a fixed amount of CPU
 1. The target must be between 1m and 10 CPUs, otherwise this bad is disabled and shown as Misconfigured.  
 2. As in Kubernetes, a plain number is whole CPUs: `"cpu": 2` means 2 CPUs.  
 3. The percent settings need the Pod's CPU request and limit passed to the Pod using the `BADPOD_CPU_REQUEST` and `BADPOD_CPU_LIMIT` environment variables (in millicores, with `divisor: 1m`). An example of how this is done appears in [badpod.yaml](deploy/badpod/badpod.yaml). The container must have that request or limit set, or the bad is disabled and shown as Misconfigured. (Without a limit, Kubernetes passes the node's whole allocatable CPU instead, which BadPod won't use as a limit.)  
-4. Before version 2 this bad used a `cpuUnits` setting. It's no longer accepted: a config that still has it is disabled and shown as Misconfigured.
 
 **Example:**   
 Once, 2 hours after startup, BadPod will consume 1.25 CPUs for 24 hours. 
