@@ -11,16 +11,16 @@
     "mockup": "vite --host 127.0.0.1"
   },
   "devDependencies": {
-    "@lucide/svelte": "^1.89.0",
+    "@lucide/svelte": "^1.92.0",
     "@skeletonlabs/skeleton": "^5.0.7",
     "@skeletonlabs/skeleton-svelte": "^5.0.7",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/svelte": "^5.0.9",
-    "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   }
 }
