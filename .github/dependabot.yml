@@ -1,6 +1,8 @@
 # Weekly update pull requests for every kind of dependency. Minor and patch
 # updates are grouped into one pull request per ecosystem, to keep the noise
 # down; major updates come one at a time, since they may need code changes.
+# Each waits 7 days after a release before proposing it, so a compromised or
+# broken release is more likely to be pulled first.
 version: 2
 updates:
   # The actions in .github/workflows, which are pinned to commit SHAs
@@ -8,6 +10,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -19,6 +23,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -31,6 +37,8 @@ updates:
     directory: /web/dashboard
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -45,6 +53,8 @@ updates:
       - /build/dashboard
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       # Only even-numbered Node versions become LTS, and Dependabot can't tell
       # them apart, so move Node to the next LTS major by hand.

@@ -18,6 +18,16 @@ env:
 permissions:
   contents: read
 
+# One run at a time per branch, tag or pull request. A new push to a pull
+# request cancels its running checks; pushes to main and tags wait instead, so
+# a publish is never cut off halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Each job's timeout-minutes is far above its longest run (under 3 minutes in
+# December 2026), to stop a hung job without failing a slow one.
+#
 # Third-party actions are pinned to a commit SHA, which can't be moved the way
 # a tag can, with the release it is in a comment. Dependabot keeps them current.
 jobs:
@@ -26,6 +36,7 @@ jobs:
   govulncheck:
     name: Check Go dependencies for vulnerabilities
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Run govulncheck
         uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
@@ -37,6 +48,7 @@ jobs:
   test:
     name: Check and test the Go code
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out the repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,6 +88,7 @@ jobs:
     # reports no vulnerability.
     needs: [govulncheck, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # Empty for pull requests from forks and from Dependabot, which get no
       # repository secrets: those skip the Docker Hub login and the Scout scan
@@ -102,6 +115,10 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # This job publishes images, so it doesn't restore a cached Buildx
+          # binary that another run could have poisoned.
+          cache-binary: false
 
       - name: Log in to Docker Hub
         if: env.HAS_DOCKERHUB_LOGIN == 'true'
@@ -212,6 +229,7 @@ jobs:
     needs: push_to_registry
     if: github.event_name != 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     steps:
       - name: Run both images and check they answer
         env:
@@ -246,6 +264,7 @@ jobs:
     needs: push_to_registry
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
